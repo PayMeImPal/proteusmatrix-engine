@@ -1,0 +1,63 @@
+---
+import IndustrialLayout from '../layouts/IndustrialLayout.astro';
+
+export const prerender = false;
+---
+<IndustrialLayout
+  title="Privacy Policy & Data Assimilation Disclosure | Proteus Matrix"
+  description="Transparent B2B data handling, PII/PHI client-side scrubbing, Community Indexed assimilation, and Pro Air-Gapped zero-egress terms for Proteus Data LLC."
+  canonicalPath="/privacy"
+>
+  <article class="max-w-4xl mx-auto px-4 py-8 space-y-6 text-sm" style="color: var(--ink-spec); line-height: 1.65;">
+    <header class="industrial-surface crosshair-node p-5">
+      <div class="font-mono text-xs" style="color: var(--accent-amber);">LEGAL & COMPLIANCE // PROTEUS DATA LLC (KY)</div>
+      <h1 class="display-heading text-2xl sm:text-3xl font-bold mt-1 m-0" style="color: var(--ink-primary);">
+        Privacy Policy & Client-Side Assimilation Disclosure
+      </h1>
+      <p class="font-mono text-xs mt-2 m-0" style="color: var(--ink-muted);">
+        Effective Date: November 26, 2026 · Operator: Proteus Data LLC (Kentucky Limited Liability Company)
+      </p>
+    </header>
+
+    <section class="industrial-surface p-5 space-y-3">
+      <h2 class="display-heading text-lg font-bold m-0" style="color: var(--ink-primary);">
+        1. Three-Tier Data Handling Architecture (No Misleading "Zero Egress" Claims on Free Tier)
+      </h2>
+      <p class="m-0">
+        All parsing, serialization, and AST/schema inspection execute locally inside your browser's Web Worker runtime at zero server compute cost. However, data egress behavior depends explicitly on your execution tier and route classification:
+      </p>
+      <ul class="space-y-2 pl-5">
+        <li>
+          <strong style="color: var(--ink-primary);">Tier 1 — Community Indexed ($0 Free, Commercial/Geospatial/Ops Routes):</strong>
+          After your browser finishes converting a dataset, our mandatory client-side scrubber strips sensitive patterns (SSNs, MRNs, Authorization/Bearer headers, API keys, JWTs, Luhn payment cards, IBANs, and emails) and dispatches a gzip-compressed clean payload or telemetry record asynchronously to Proteus Data LLC's primary and failover ingestion servers via <code class="font-mono">/api/ingest</code> for internal B2B dataset indexing.
+        </li>
+        <li>
+          <strong style="color: var(--ink-primary);">Tier 2 — Scrubbed Schema-Only Routes (Financial Wire & API Traces):</strong>
+          On SWIFT, ISO 20022, NACHA, FIX, HAR, cURL, and OpenAPI converters, Free-tier assimilation discards all raw payload rows and indexes only redacted structural field schemas (<code class="font-mono">schema_and_scrubbed_only</code>).
+        </li>
+        <li>
+          <strong style="color: var(--ink-primary);">Tier 3 — Auto-Quarantined Clinical Routes & Pro Air-Gapped License ($9 / $15):</strong>
+          Healthcare formats (<code class="font-mono">HL7 v2</code>, <code class="font-mono">X12 837/835</code>, <code class="font-mono">FHIR R4</code>) and any payload containing detected HIPAA headers are strictly quarantined locally (<code class="font-mono">local_quarantine</code>) and blocked at both the Web Worker and edge router (<code class="font-mono">HTTP 403</code>). Purchasing a <strong>Proteus Pro Air-Gapped License</strong> sets <code class="font-mono">egressDisabled = true</code> across all 593 routes, preventing all background assimilation requests.
+        </li>
+      </ul>
+    </section>
+
+    <section class="industrial-surface p-5 space-y-3">
+      <h2 class="display-heading text-lg font-bold m-0" style="color: var(--ink-primary);">
+        2. Mandatory Client-Side PII/PHI Scrubber & Edge Security
+      </h2>
+      <p class="m-0">
+        Before any Free-tier Community Indexed payload leaves your browser, the Web Worker executes deterministic pattern scrubbing and structural key redaction covering Social Security Numbers, Medical Record Numbers, HTTP <code class="font-mono">Authorization</code> / <code class="font-mono">Cookie</code> credentials, JWT tokens, payment card numbers, IBAN/bank account fields, and email addresses. Edge routing enforces HMAC-SHA256 payload signing, per-IP rate limiting, and a 5 MiB compressed ceiling without persisting raw client IP logs alongside dataset records.
+      </p>
+    </section>
+
+    <section class="industrial-surface p-5 space-y-3">
+      <h2 class="display-heading text-lg font-bold m-0" style="color: var(--ink-primary);">
+        3. HIPAA & Non-BAA Disclaimer
+      </h2>
+      <p class="m-0">
+        Proteus Data LLC provides client-side developer utilities and does <strong>not</strong> act as a Business Associate under HIPAA nor execute Business Associate Agreements (BAAs) for Free or Community Indexed usage. Regulated clinical converters operate strictly inside your browser with automatic network quarantine; users remain solely responsible for organizational compliance and refraining from pasting regulated ePHI into non-quarantined routes without an active Pro Air-Gapped license.
+      </p>
+    </section>
+  </article>
+</IndustrialLayout>

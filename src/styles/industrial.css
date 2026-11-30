@@ -1,0 +1,324 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", "DIN Alternate", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root,
+[data-theme="dark"] {
+  --bg-base: #0a0b0d;
+  --bg-chassis: #111317;
+  --bg-well: #060708;
+  --bg-elevated: #161920;
+  --border-grid: #22262e;
+  --border-strong: #323846;
+  --ink-primary: #eceff4;
+  --ink-muted: #8b94a5;
+  --ink-spec: #a5adbd;
+  --accent-amber: #f59e0b;
+  --accent-emerald: #10b981;
+  --accent-orange: #ff4f00;
+  --accent-orange-hover: #ff6a26;
+  --cta-ink: #060708;
+  --grid-crosshair: #3b4252;
+  color-scheme: dark;
+}
+
+[data-theme="light"] {
+  --bg-base: #f1f3f6;
+  --bg-chassis: #ffffff;
+  --bg-well: #e5e9f0;
+  --bg-elevated: #f8f9fb;
+  --border-grid: #c8d0dc;
+  --border-strong: #9aa5b6;
+  --ink-primary: #0d1017;
+  --ink-muted: #4a5262;
+  --ink-spec: #333b4a;
+  --accent-amber: #b45309;
+  --accent-emerald: #047857;
+  --accent-orange: #ff4f00;
+  --accent-orange-hover: #e04600;
+  --cta-ink: #060708;
+  --grid-crosshair: #6c778b;
+  color-scheme: light;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-base);
+    color: var(--ink-primary);
+    font-family: var(--font-display);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  code,
+  pre,
+  textarea,
+  kbd,
+  .font-mono,
+  .tabular-nums {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.display-heading {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+.industrial-surface {
+  background-color: var(--bg-chassis);
+  border: 1px solid var(--border-grid);
+}
+
+.industrial-well {
+  background-color: var(--bg-well);
+  border: 1px solid var(--border-grid);
+}
+
+.crosshair-node {
+  position: relative;
+}
+
+.crosshair-node::before,
+.crosshair-node::after {
+  content: "+";
+  position: absolute;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--grid-crosshair);
+  pointer-events: none;
+  user-select: none;
+}
+
+.crosshair-node::before {
+  top: -6px;
+  left: -4px;
+}
+
+.crosshair-node::after {
+  bottom: -5px;
+  right: -4px;
+}
+
+.btn-execute {
+  background-color: var(--accent-orange);
+  color: var(--cta-ink);
+  font-weight: 700;
+  border: 1px solid var(--accent-orange);
+  min-height: 36px;
+  min-width: 44px;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 80ms ease;
+}
+
+.btn-execute:hover {
+  background-color: var(--accent-orange-hover);
+}
+
+.btn-execute:active {
+  transform: translateY(1px);
+}
+
+.btn-instrument {
+  background-color: var(--bg-well);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-grid);
+  min-height: 32px;
+  min-width: 32px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.btn-instrument:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-elevated);
+}
+
+.btn-instrument:focus-visible,
+.btn-execute:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-amber);
+  outline-offset: 2px;
+}
+
+.telemetry-ad-bay {
+  height: 88px;
+  min-height: 88px;
+  max-height: 88px;
+  contain: layout size style;
+}
+
+.virtual-viewport {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--bg-well);
+  color: var(--ink-primary);
+}
+
+.virtual-line {
+  height: 20px;
+  line-height: 20px;
+  white-space: pre;
+  display: flex;
+  align-items: center;
+}
+
+.virtual-gutter {
+  display: inline-block;
+  width: 56px;
+  min-width: 56px;
+  padding-right: 10px;
+  text-align: right;
+  color: var(--ink-muted);
+  border-right: 1px solid var(--border-grid);
+  margin-right: 10px;
+  user-select: none;
+}
+
+.signal-dot {
+  width: 7px;
+  height: 7px;
+  display: inline-block;
+  border-radius: 0;
+}
+
+.scanline-host {
+  position: relative;
+  overflow: hidden;
+}
+
+.meter-track {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  background-color: var(--bg-well);
+  border: 1px solid var(--border-grid);
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  transform: scaleX(var(--meter-scale, 1));
+  transform-origin: left center;
+  will-change: transform;
+}
+
+.meter-track > .meter-fill {
+  width: 100%;
+  height: 100%;
+}
+
+.packet-flow-dash {
+  stroke-dasharray: 6 6;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes proteus-scanline-sweep {
+    0% {
+      opacity: 0;
+      transform: translateY(-10%);
+    }
+    15% {
+      opacity: 0.75;
+    }
+    85% {
+      opacity: 0.65;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(380px);
+    }
+  }
+
+  @keyframes proteus-menu-popover {
+    0% {
+      opacity: 0;
+      transform: translateY(-4px) scaleY(0.98);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0) scaleY(1);
+    }
+  }
+
+  @keyframes proteus-signal-pulse {
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.45;
+      transform: scale(1.18);
+    }
+  }
+
+  @keyframes proteus-packet-flow {
+    0% {
+      stroke-dashoffset: 24;
+    }
+    100% {
+      stroke-dashoffset: 0;
+    }
+  }
+
+  .scanline-sweep::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 22px;
+    pointer-events: none;
+    background: linear-gradient(
+      180deg,
+      rgba(245, 158, 11, 0) 0%,
+      rgba(245, 158, 11, 0.22) 55%,
+      rgba(16, 185, 129, 0.35) 100%
+    );
+    will-change: transform, opacity;
+    animation: proteus-scanline-sweep 420ms cubic-bezier(0.16, 1, 0.3, 1) 1 forwards;
+  }
+
+  .menu-popover {
+    transform-origin: top left;
+    will-change: transform, opacity;
+    animation: proteus-menu-popover 140ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+
+  .signal-pulse {
+    will-change: transform, opacity;
+    animation: proteus-signal-pulse 1.8s ease-in-out infinite;
+  }
+
+  .packet-flow-dash {
+    animation: proteus-packet-flow 1.1s linear infinite;
+  }
+
+  .meter-fill {
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}

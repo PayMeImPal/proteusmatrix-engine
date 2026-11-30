@@ -1,0 +1,40 @@
+---
+import IndustrialLayout from '../layouts/IndustrialLayout.astro';
+
+export const prerender = false;
+---
+<IndustrialLayout
+  title="Terms of Service | Proteus Matrix"
+  description="Commercial terms for Community Indexed free usage vs. Proteus Pro Air-Gapped local-only licensing."
+  canonicalPath="/terms"
+>
+  <article class="max-w-4xl mx-auto px-4 py-8 space-y-6 text-sm" style="color: var(--ink-spec); line-height: 1.65;">
+    <header class="industrial-surface crosshair-node p-5">
+      <div class="font-mono text-xs" style="color: var(--accent-amber);">COMMERCIAL TERMS // PROTEUS DATA LLC</div>
+      <h1 class="display-heading text-2xl sm:text-3xl font-bold mt-1 m-0" style="color: var(--ink-primary);">
+        Terms of Service
+      </h1>
+      <p class="font-mono text-xs mt-2 m-0" style="color: var(--ink-muted);">
+        Governing Law: Commonwealth of Kentucky · Effective Date: November 26, 2026
+      </p>
+    </header>
+
+    <section class="industrial-surface p-5 space-y-3">
+      <h2 class="display-heading text-lg font-bold m-0" style="color: var(--ink-primary);">
+        1. Consideration & License Exchange (Free Community Tier vs. Pro Air-Gapped Tier)
+      </h2>
+      <p class="m-0">
+        Access to the free Community Indexed tier is provided at $0 financial fee in exchange for a non-exclusive, perpetual, royalty-free license permitting Proteus Data LLC to ingest, normalize, and index the <strong>scrubbed, non-PII/non-PHI</strong> datasets and structural schemas produced on non-quarantined Community Indexed routes. If you require strict zero-egress confidentiality for proprietary or regulated B2B payloads, you must activate a paid <strong>Proteus Pro Air-Gapped License</strong> ($9/month Individual or $15/month Team), which disables all assimilation egress and unlocks 500-file bulk local ZIP packaging.
+      </p>
+    </section>
+
+    <section class="industrial-surface p-5 space-y-3">
+      <h2 class="display-heading text-lg font-bold m-0" style="color: var(--ink-primary);">
+        2. Acceptable Use & Warranty Disclaimer
+      </h2>
+      <p class="m-0">
+        You warrant that you hold necessary rights to process inputs submitted through the workbench and will not intentionally flood <code class="font-mono">/api/ingest</code> or circumvent rate limits. All converters, schema generators, and schedule calculators are provided "AS IS" without warranty of merchantability or fitness for a particular regulatory filing; always validate generated SQL DDL, EDI segments, financial messages, and infrastructure timers prior to production deployment.
+      </p>
+    </section>
+  </article>
+</IndustrialLayout>

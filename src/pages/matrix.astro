@@ -1,0 +1,642 @@
+---
+import IndustrialLayout from '../layouts/IndustrialLayout.astro';
+import {
+  MATRIX_CATEGORIES,
+  MATRIX_TOOLS,
+  TOOLS_BY_CATEGORY,
+  type AssimilationPolicy,
+  type MatrixCategoryId,
+} from '../data/matrix-registry';
+
+export const prerender = false;
+
+const siteOrigin = Astro.site?.toString().replace(/\/$/, '') || 'https://proteusmatrix.com';
+const pageUrl = `${siteOrigin}/matrix`;
+
+const categoryIds = Object.keys(MATRIX_CATEGORIES) as MatrixCategoryId[];
+const policyOrder: AssimilationPolicy[] = [
+  'full_clean',
+  'schema_and_scrubbed_only',
+  'local_quarantine',
+];
+
+const policyMeta: Record<
+  AssimilationPolicy,
+  { label: string; shortBadge: string; color: string }
+> = {
+  full_clean: {
+    label: 'COMMUNITY INDEXED (full_clean)',
+    shortBadge: 'COMMUNITY INDEXED',
+    color: 'var(--accent-amber)',
+  },
+  schema_and_scrubbed_only: {
+    label: 'SCHEMA-ONLY (schema_and_scrubbed_only)',
+    shortBadge: 'SCHEMA-ONLY',
+    color: 'var(--accent-amber)',
+  },
+  local_quarantine: {
+    label: 'AUTO-QUARANTINED (local_quarantine)',
+    shortBadge: 'AUTO-QUARANTINED',
+    color: 'var(--accent-emerald)',
+  },
+};
+
+const policyCounts: Record<AssimilationPolicy, number> = {
+  full_clean: 0,
+  schema_and_scrubbed_only: 0,
+  local_quarantine: 0,
+};
+
+const familySet = new Set<string>();
+const subcatSet = new Set<string>();
+const sourceFormatMap = new Map<string, { id: string; label: string; shortLabel: string; spec: string }>();
+const targetFormatMap = new Map<string, { id: string; label: string; shortLabel: string; spec: string }>();
+
+for (const tool of MATRIX_TOOLS) {
+  policyCounts[tool.assimilationPolicy] += 1;
+  familySet.add(tool.engineFamily);
+  subcatSet.add(tool.subcategory);
+  if (!sourceFormatMap.has(tool.sourceFormat.id)) {
+    sourceFormatMap.set(tool.sourceFormat.id, {
+      id: tool.sourceFormat.id,
+      label: tool.sourceFormat.label,
+      shortLabel: tool.sourceFormat.shortLabel,
+      spec: tool.sourceFormat.specStandard,
+    });
+  }
+  if (!targetFormatMap.has(tool.targetFormat.id)) {
+    targetFormatMap.set(tool.targetFormat.id, {
+      id: tool.targetFormat.id,
+      label: tool.targetFormat.label,
+      shortLabel: tool.targetFormat.shortLabel,
+      spec: tool.targetFormat.specStandard,
+    });
+  }
+}
+
+const families = Array.from(familySet).sort();
+const subcategories = Array.from(subcatSet).sort();
+const sourceFormats = Array.from(sourceFormatMap.values()).sort((a, b) =>
+  a.shortLabel.localeCompare(b.shortLabel)
+);
+const targetFormats = Array.from(targetFormatMap.values()).sort((a, b) =>
+  a.shortLabel.localeCompare(b.shortLabel)
+);
+
+const catIdxMap = new Map(categoryIds.map((c, i) => [c, i]));
+const polIdxMap = new Map(policyOrder.map((p, i) => [p, i]));
+const famIdxMap = new Map(families.map((f, i) => [f, i]));
+const subIdxMap = new Map(subcategories.map((s, i) => [s, i]));
+const srcIdxMap = new Map(sourceFormats.map((s, i) => [s.id, i]));
+const tgtIdxMap = new Map(targetFormats.map((t, i) => [t.id, i]));
+
+const compactDirectoryPayload = JSON.stringify({
+  cats: categoryIds,
+  pols: policyOrder,
+  fams: families,
+  subs: subcategories,
+  srcs: sourceFormats.map((s) => ({ id: s.id, l: s.shortLabel, s: s.spec })),
+  tgts: targetFormats.map((t) => ({ id: t.id, l: t.shortLabel, s: t.spec })),
+  items: MATRIX_TOOLS.map((t) => [
+    t.slug,
+    t.shortTitle,
+    catIdxMap.get(t.category) ?? 0,
+    polIdxMap.get(t.assimilationPolicy) ?? 0,
+    famIdxMap.get(t.engineFamily) ?? 0,
+    subIdxMap.get(t.subcategory) ?? 0,
+    srcIdxMap.get(t.sourceFormat.id) ?? 0,
+    tgtIdxMap.get(t.targetFormat.id) ?? 0,
+  ]),
+}).replace(/<\//g, '<\\/');
+
+const INITIAL_PAGE_SIZE = 72;
+const initialTools = MATRIX_TOOLS.slice(0, INITIAL_PAGE_SIZE);
+const initialTotalPages = Math.max(1, Math.ceil(MATRIX_TOOLS.length / INITIAL_PAGE_SIZE));
+
+const collectionJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: `Proteus Master B2B Transmutation Directory (${MATRIX_TOOLS.length} Engines)`,
+  url: pageUrl,
+  description: `Interactive faceted directory of ${MATRIX_TOOLS.length} client-side Web Worker transmutation engines across geospatial, columnar, clinical EDI, financial wire, observability, municipal, and typed schema codegen.`,
+  numberOfItems: MATRIX_TOOLS.length,
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: MATRIX_TOOLS.length,
+    itemListElement: MATRIX_TOOLS.slice(0, 30).map((t, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: t.title,
+      url: `${siteOrigin}/${t.slug}`,
+    })),
+  },
+});
+
+const breadcrumbJsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Proteus Matrix', item: siteOrigin },
+    { '@type': 'ListItem', position: 2, name: 'Transmutation Directory', item: pageUrl },
+  ],
+});
+---
+
+<IndustrialLayout
+  title={`Master B2B Transmutation Directory (${MATRIX_TOOLS.length} Engines) | Proteus Matrix`}
+  description={`Filter and launch all ${MATRIX_TOOLS.length} client-side Web Worker transmutation engines by Domain, Assimilation Policy, Source Format, and Target Format.`}
+  canonicalPath="/matrix"
+  assimilationPolicy="full_clean"
+>
+  <Fragment slot="head">
+    <script type="application/ld+json" set:html={collectionJsonLd} />
+    <script type="application/ld+json" set:html={breadcrumbJsonLd} />
+  </Fragment>
+
+  <div class="max-w-[1600px] mx-auto px-3 sm:px-4 pt-3 pb-6 space-y-3">
+    <nav aria-label="Breadcrumb" class="font-mono text-xs" style="color: var(--ink-muted);">
+      <ol class="list-none m-0 p-0 flex flex-wrap items-center gap-2">
+        <li><a href="/" style="color: var(--ink-spec);" class="no-underline hover:underline inline-flex items-center min-h-[24px]">MATRIX</a></li>
+        <li>/</li>
+        <li style="color: var(--ink-primary);">DIRECTORY ({MATRIX_TOOLS.length} ENGINES)</li>
+      </ol>
+    </nav>
+
+    <!-- Masthead & Policy Telemetry Breakdown -->
+    <section class="industrial-surface crosshair-node p-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1.5">
+          <div class="font-mono text-xs" style="color: var(--accent-amber);">
+            MASTER B2B REGISTRY // {MATRIX_TOOLS.length} CLIENT-SIDE ENGINES
+          </div>
+          <h1 class="display-heading text-2xl sm:text-3xl font-bold m-0" style="color: var(--ink-primary);">
+            Master Transmutation Directory & Faceted Explorer
+          </h1>
+          <p class="text-xs sm:text-sm m-0 max-w-3xl" style="color: var(--ink-spec); line-height: 1.5;">
+            Instant local filtering across all {MATRIX_TOOLS.length} deterministic Web Worker converters by Domain, Assimilation Policy, Engine Family, Source Format, and Target Format.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs tabular-nums shrink-0">
+          <div class="industrial-well px-3 py-2">
+            <div class="text-xs" style="color: var(--ink-muted);">TOTAL ENGINES</div>
+            <div class="text-base font-bold" style="color: var(--ink-primary);">{MATRIX_TOOLS.length}</div>
+          </div>
+          <div class="industrial-well px-3 py-2">
+            <div class="text-xs" style="color: var(--ink-muted);">COMMUNITY INDEXED</div>
+            <div class="text-base font-bold" style="color: var(--accent-amber);">{policyCounts.full_clean}</div>
+          </div>
+          <div class="industrial-well px-3 py-2">
+            <div class="text-xs" style="color: var(--ink-muted);">SCHEMA-ONLY</div>
+            <div class="text-base font-bold" style="color: var(--accent-amber);">{policyCounts.schema_and_scrubbed_only}</div>
+          </div>
+          <div class="industrial-well px-3 py-2">
+            <div class="text-xs" style="color: var(--ink-muted);">AUTO-QUARANTINED</div>
+            <div class="text-base font-bold" style="color: var(--accent-emerald);">{policyCounts.local_quarantine}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Faceted Filter Control Rack -->
+    <section class="industrial-surface p-3 space-y-3" aria-label="Directory Facet Filters">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 font-mono text-xs">
+        <div class="flex flex-col gap-1 lg:col-span-2">
+          <label for="mx-filter-query" class="text-xs" style="color: var(--ink-spec);">
+            SEARCH SLUG / SPEC / KEYWORD
+          </label>
+          <input
+            id="mx-filter-query"
+            type="search"
+            autocomplete="off"
+            placeholder="e.g. geojson, clickhouse, metes-bounds, hl7, zod..."
+            class="w-full px-2.5 py-1.5 border font-mono text-xs min-h-[36px] placeholder:opacity-100"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="mx-filter-domain" class="text-xs" style="color: var(--ink-spec);">
+            DOMAIN
+          </label>
+          <select
+            id="mx-filter-domain"
+            class="w-full px-2 py-1.5 border font-mono text-xs min-h-[36px]"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          >
+            <option value="">ALL DOMAINS ({MATRIX_TOOLS.length})</option>
+            {categoryIds.map((catId) => (
+              <option value={catId}>
+                {MATRIX_CATEGORIES[catId].label} ({TOOLS_BY_CATEGORY[catId].length})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="mx-filter-policy" class="text-xs" style="color: var(--ink-spec);">
+            ASSIMILATION POLICY
+          </label>
+          <select
+            id="mx-filter-policy"
+            class="w-full px-2 py-1.5 border font-mono text-xs min-h-[36px]"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          >
+            <option value="">ALL POLICIES</option>
+            {policyOrder.map((p) => (
+              <option value={p}>
+                {policyMeta[p].shortBadge} ({policyCounts[p]})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="mx-filter-source" class="text-xs" style="color: var(--ink-spec);">
+            SOURCE FORMAT
+          </label>
+          <select
+            id="mx-filter-source"
+            class="w-full px-2 py-1.5 border font-mono text-xs min-h-[36px]"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          >
+            <option value="">ALL SOURCES ({sourceFormats.length})</option>
+            {sourceFormats.map((sf) => (
+              <option value={sf.id}>{sf.shortLabel} ({sf.spec})</option>
+            ))}
+          </select>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label for="mx-filter-target" class="text-xs" style="color: var(--ink-spec);">
+            TARGET FORMAT
+          </label>
+          <select
+            id="mx-filter-target"
+            class="w-full px-2 py-1.5 border font-mono text-xs min-h-[36px]"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          >
+            <option value="">ALL TARGETS ({targetFormats.length})</option>
+            {targetFormats.map((tf) => (
+              <option value={tf.id}>{tf.shortLabel} ({tf.spec})</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div
+        class="pt-2.5 border-t flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+        style="border-color: var(--border-grid);"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <label for="mx-filter-family" class="text-xs" style="color: var(--ink-muted);">
+              FAMILY:
+            </label>
+            <select
+              id="mx-filter-family"
+              class="px-2 py-1 border font-mono text-xs min-h-[32px]"
+              style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+            >
+              <option value="">ALL ({families.length})</option>
+              {families.map((fam) => (
+                <option value={fam}>{fam.toUpperCase()}</option>
+              ))}
+            </select>
+          </div>
+          <span id="mx-result-summary" class="tabular-nums text-xs" style="color: var(--ink-spec);">
+            SHOWING 1–{initialTools.length} OF {MATRIX_TOOLS.length} ENGINES
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="mx-filter-reset" class="btn-instrument px-3 py-1 text-xs">
+            RESET FILTERS
+          </button>
+          <button
+            type="button"
+            id="mx-btn-show-all"
+            class="btn-execute px-3 py-1 text-xs"
+          >
+            SHOW ALL ({MATRIX_TOOLS.length})
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results Grid -->
+    <section aria-label="Matching Transmutation Engines" class="industrial-surface p-3 space-y-3">
+      <h2 class="sr-only">Filtered Transmutation Engines</h2>
+      <div
+        id="mx-results-grid"
+        class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 font-mono text-xs"
+      >
+        {initialTools.map((tool) => {
+          const pMeta = policyMeta[tool.assimilationPolicy];
+          return (
+            <a
+              href={`/${tool.slug}`}
+              class="industrial-well p-3 no-underline flex flex-col justify-between gap-1.5 hover:border-[var(--accent-amber)]"
+              style="min-height: 84px;"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold truncate" style="color: var(--ink-primary);">
+                  {tool.shortTitle}
+                </span>
+                <span
+                  class="px-1.5 py-0.5 text-xs border shrink-0"
+                  style={`border-color: var(--border-grid); color: ${pMeta.color};`}
+                >
+                  {pMeta.shortBadge}
+                </span>
+              </div>
+              <div class="text-xs truncate" style="color: var(--ink-spec);">
+                {tool.sourceFormat.shortLabel} ({tool.sourceFormat.specStandard}) → {tool.targetFormat.shortLabel}
+              </div>
+              <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--ink-muted);">
+                <span class="truncate">{tool.subcategory}</span>
+                <span class="shrink-0">OPEN →</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+
+      <div id="mx-empty-state" hidden class="industrial-well p-6 text-center font-mono text-xs" style="color: var(--ink-muted);">
+        No transmutation engines match the selected facet filters. Click RESET FILTERS to restore all {MATRIX_TOOLS.length} engines.
+      </div>
+
+      <!-- Pagination Controls -->
+      <div
+        id="mx-pagination-bar"
+        class="pt-3 border-t flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+        style="border-color: var(--border-grid);"
+      >
+        <span id="mx-page-info" class="tabular-nums" style="color: var(--ink-spec);">
+          PAGE 1 OF {initialTotalPages}
+        </span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="mx-btn-prev" class="btn-instrument px-3 py-1 text-xs disabled:opacity-50" disabled>
+            ← PREV
+          </button>
+          <button
+            type="button"
+            id="mx-btn-next"
+            class="btn-instrument px-3 py-1 text-xs disabled:opacity-50"
+            disabled={initialTotalPages <= 1}
+          >
+            NEXT →
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script id="mx-directory-payload" type="application/json" set:html={compactDirectoryPayload}></script>
+
+  <script>
+    interface CompactFormat {
+      id: string;
+      l: string;
+      s: string;
+    }
+    type CompactItem = [string, string, number, number, number, number, number, number];
+    interface DirectoryPayload {
+      cats: string[];
+      pols: string[];
+      fams: string[];
+      subs: string[];
+      srcs: CompactFormat[];
+      tgts: CompactFormat[];
+      items: CompactItem[];
+    }
+
+    function initDirectoryExplorer(): void {
+      const payloadEl = document.getElementById('mx-directory-payload');
+      const gridEl = document.getElementById('mx-results-grid');
+      if (!payloadEl || !gridEl || !payloadEl.textContent) return;
+
+      const data = JSON.parse(payloadEl.textContent) as DirectoryPayload;
+
+      const queryEl = document.getElementById('mx-filter-query') as HTMLInputElement | null;
+      const domainEl = document.getElementById('mx-filter-domain') as HTMLSelectElement | null;
+      const policyEl = document.getElementById('mx-filter-policy') as HTMLSelectElement | null;
+      const sourceEl = document.getElementById('mx-filter-source') as HTMLSelectElement | null;
+      const targetEl = document.getElementById('mx-filter-target') as HTMLSelectElement | null;
+      const familyEl = document.getElementById('mx-filter-family') as HTMLSelectElement | null;
+      const resetBtn = document.getElementById('mx-filter-reset');
+      const showAllBtn = document.getElementById('mx-btn-show-all') as HTMLButtonElement | null;
+      const summaryEl = document.getElementById('mx-result-summary');
+      const emptyEl = document.getElementById('mx-empty-state');
+      const paginationEl = document.getElementById('mx-pagination-bar');
+      const pageInfoEl = document.getElementById('mx-page-info');
+      const prevBtn = document.getElementById('mx-btn-prev') as HTMLButtonElement | null;
+      const nextBtn = document.getElementById('mx-btn-next') as HTMLButtonElement | null;
+
+      const PAGE_SIZE = 72;
+      let currentPage = 1;
+      let showAll = false;
+      let filtered: CompactItem[] = data.items;
+
+      const polBadge = (polCode: string): { label: string; color: string } => {
+        if (polCode === 'local_quarantine') {
+          return { label: 'AUTO-QUARANTINED', color: 'var(--accent-emerald)' };
+        }
+        if (polCode === 'schema_and_scrubbed_only') {
+          return { label: 'SCHEMA-ONLY', color: 'var(--accent-amber)' };
+        }
+        return { label: 'COMMUNITY INDEXED', color: 'var(--accent-amber)' };
+      };
+
+      const render = () => {
+        const total = filtered.length;
+        const autoExpand = total <= 150 || showAll;
+        const totalPages = autoExpand ? 1 : Math.max(1, Math.ceil(total / PAGE_SIZE));
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        const startIdx = autoExpand ? 0 : (currentPage - 1) * PAGE_SIZE;
+        const endIdx = autoExpand ? total : Math.min(total, startIdx + PAGE_SIZE);
+        const slice = filtered.slice(startIdx, endIdx);
+
+        gridEl.innerHTML = '';
+        if (slice.length === 0) {
+          if (emptyEl) emptyEl.hidden = false;
+          if (paginationEl) paginationEl.hidden = true;
+          if (summaryEl) summaryEl.textContent = `SHOWING 0 OF ${data.items.length} ENGINES`;
+          return;
+        }
+
+        if (emptyEl) emptyEl.hidden = true;
+
+        const frag = document.createDocumentFragment();
+        for (const row of slice) {
+          const slug = row[0];
+          const title = row[1];
+          const pol = data.pols[row[3]] ?? 'full_clean';
+          const sub = data.subs[row[5]] ?? '';
+          const src = data.srcs[row[6]];
+          const tgt = data.tgts[row[7]];
+          const badge = polBadge(pol);
+
+          const a = document.createElement('a');
+          a.href = `/${slug}`;
+          a.className =
+            'industrial-well p-3 no-underline flex flex-col justify-between gap-1.5 hover:border-[var(--accent-amber)]';
+          a.style.minHeight = '84px';
+
+          const top = document.createElement('div');
+          top.className = 'flex items-center justify-between gap-2';
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'font-bold truncate';
+          titleSpan.style.color = 'var(--ink-primary)';
+          titleSpan.textContent = title;
+          const badgeSpan = document.createElement('span');
+          badgeSpan.className = 'px-1.5 py-0.5 text-xs border shrink-0';
+          badgeSpan.style.borderColor = 'var(--border-grid)';
+          badgeSpan.style.color = badge.color;
+          badgeSpan.textContent = badge.label;
+          top.appendChild(titleSpan);
+          top.appendChild(badgeSpan);
+
+          const mid = document.createElement('div');
+          mid.className = 'text-xs truncate';
+          mid.style.color = 'var(--ink-spec)';
+          mid.textContent = `${src?.l ?? ''} (${src?.s ?? ''}) → ${tgt?.l ?? ''}`;
+
+          const bot = document.createElement('div');
+          bot.className = 'flex items-center justify-between gap-2 text-xs';
+          bot.style.color = 'var(--ink-muted)';
+          const subSpan = document.createElement('span');
+          subSpan.className = 'truncate';
+          subSpan.textContent = sub;
+          const openSpan = document.createElement('span');
+          openSpan.className = 'shrink-0';
+          openSpan.textContent = 'OPEN →';
+          bot.appendChild(subSpan);
+          bot.appendChild(openSpan);
+
+          a.appendChild(top);
+          a.appendChild(mid);
+          a.appendChild(bot);
+          frag.appendChild(a);
+        }
+        gridEl.appendChild(frag);
+
+        if (summaryEl) {
+          summaryEl.textContent = `SHOWING ${startIdx + 1}–${endIdx} OF ${total} MATCHING (${data.items.length} TOTAL)`;
+        }
+        if (paginationEl) paginationEl.hidden = autoExpand;
+        if (pageInfoEl) pageInfoEl.textContent = `PAGE ${currentPage} OF ${totalPages}`;
+        if (prevBtn) prevBtn.disabled = autoExpand || currentPage <= 1;
+        if (nextBtn) nextBtn.disabled = autoExpand || currentPage >= totalPages;
+        if (showAllBtn) {
+          showAllBtn.textContent = showAll ? `PAGINATE (${PAGE_SIZE}/PG)` : `SHOW ALL (${total})`;
+        }
+      };
+
+      const applyFilters = () => {
+        const q = (queryEl?.value ?? '').trim().toLowerCase();
+        const dom = domainEl?.value ?? '';
+        const pol = policyEl?.value ?? '';
+        const src = sourceEl?.value ?? '';
+        const tgt = targetEl?.value ?? '';
+        const fam = familyEl?.value ?? '';
+
+        const domIdx = dom ? data.cats.indexOf(dom) : -1;
+        const polIdx = pol ? data.pols.indexOf(pol) : -1;
+        const famIdx = fam ? data.fams.indexOf(fam) : -1;
+        const srcIdx = src ? data.srcs.findIndex((s) => s.id === src) : -1;
+        const tgtIdx = tgt ? data.tgts.findIndex((t) => t.id === tgt) : -1;
+
+        filtered = data.items.filter((row) => {
+          if (domIdx !== -1 && row[2] !== domIdx) return false;
+          if (polIdx !== -1 && row[3] !== polIdx) return false;
+          if (famIdx !== -1 && row[4] !== famIdx) return false;
+          if (srcIdx !== -1 && row[6] !== srcIdx) return false;
+          if (tgtIdx !== -1 && row[7] !== tgtIdx) return false;
+          if (q) {
+            const sub = (data.subs[row[5]] ?? '').toLowerCase();
+            const srcObj = data.srcs[row[6]];
+            const tgtObj = data.tgts[row[7]];
+            const famStr = (data.fams[row[4]] ?? '').toLowerCase();
+            if (
+              !row[0].includes(q) &&
+              !row[1].toLowerCase().includes(q) &&
+              !sub.includes(q) &&
+              !famStr.includes(q) &&
+              !(srcObj?.l.toLowerCase().includes(q) ?? false) &&
+              !(srcObj?.s.toLowerCase().includes(q) ?? false) &&
+              !(tgtObj?.l.toLowerCase().includes(q) ?? false) &&
+              !(tgtObj?.s.toLowerCase().includes(q) ?? false)
+            ) {
+              return false;
+            }
+          }
+          return true;
+        });
+
+        currentPage = 1;
+        render();
+      };
+
+      queryEl?.addEventListener('input', applyFilters);
+      domainEl?.addEventListener('change', applyFilters);
+      policyEl?.addEventListener('change', applyFilters);
+      sourceEl?.addEventListener('change', applyFilters);
+      targetEl?.addEventListener('change', applyFilters);
+      familyEl?.addEventListener('change', applyFilters);
+
+      resetBtn?.addEventListener('click', () => {
+        if (queryEl) queryEl.value = '';
+        if (domainEl) domainEl.value = '';
+        if (policyEl) policyEl.value = '';
+        if (sourceEl) sourceEl.value = '';
+        if (targetEl) targetEl.value = '';
+        if (familyEl) familyEl.value = '';
+        showAll = false;
+        applyFilters();
+      });
+
+      showAllBtn?.addEventListener('click', () => {
+        showAll = !showAll;
+        render();
+      });
+
+      prevBtn?.addEventListener('click', () => {
+        if (currentPage > 1) {
+          currentPage -= 1;
+          render();
+        }
+      });
+
+      nextBtn?.addEventListener('click', () => {
+        const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+        if (currentPage < totalPages) {
+          currentPage += 1;
+          render();
+        }
+      });
+
+      if (window.location.search) {
+        const params = new URLSearchParams(window.location.search);
+        const q = params.get('q') ?? '';
+        const dom = params.get('domain') ?? '';
+        const pol = params.get('policy') ?? '';
+        const src = params.get('source') ?? '';
+        const tgt = params.get('target') ?? '';
+        const fam = params.get('family') ?? '';
+        if (q || dom || pol || src || tgt || fam) {
+          if (queryEl) queryEl.value = q;
+          if (domainEl) domainEl.value = dom;
+          if (policyEl) policyEl.value = pol;
+          if (sourceEl) sourceEl.value = src;
+          if (targetEl) targetEl.value = tgt;
+          if (familyEl) familyEl.value = fam;
+          applyFilters();
+        }
+      }
+    }
+
+    initDirectoryExplorer();
+  </script>
+</IndustrialLayout>

@@ -1,0 +1,35 @@
+# Python / Jupyter
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*~
+.vscode/
+.idea/
+
+# Secrets / Local Env
+.env
+.env.*
+*.pem
+*.key
+Data/map_tiles_cache/
+Data/showcase_telemetry.db*
+Data/bookings.db*
+
+# Astro / Cloudflare / Node Matrix
+.tools/
+node_modules/
+dist/
+.astro/
+.wrangler/
+.dev.vars
+Data/assimilated_datasets/
+Data/assimilation_spool/
+Data/matrix_assimilation.db*

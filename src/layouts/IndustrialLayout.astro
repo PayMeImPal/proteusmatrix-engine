@@ -1,0 +1,499 @@
+---
+import '../styles/industrial.css';
+import { MATRIX_TOOLS, type AssimilationPolicy } from '../data/matrix-registry';
+import { getMegaMenuTree } from '../lib/navigation-graph';
+
+interface Props {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  assimilationPolicy?: AssimilationPolicy;
+  noindex?: boolean;
+}
+
+const {
+  title,
+  description,
+  canonicalPath,
+  assimilationPolicy = 'full_clean',
+  noindex = false,
+} = Astro.props;
+
+const siteOrigin = Astro.site?.toString().replace(/\/$/, '') || 'https://proteusmatrix.com';
+const canonicalUrl = `${siteOrigin}${canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`}`;
+
+const policyHudLabel =
+  assimilationPolicy === 'local_quarantine'
+    ? 'ENGINE: CLIENT WORKER | POLICY: AUTO-QUARANTINED'
+    : assimilationPolicy === 'schema_and_scrubbed_only'
+      ? 'ENGINE: CLIENT WORKER | TIER: SCRUBBED SCHEMA INDEX'
+      : 'ENGINE: CLIENT-SIDE WORKER | TIER: COMMUNITY INDEXED';
+
+const megaDomains = getMegaMenuTree(8);
+const flatMegaSubcats = megaDomains.flatMap((dom) =>
+  dom.subcategories.map((sub, idx) => ({
+    key: `${dom.id}__${idx}`,
+    dom,
+    sub,
+  }))
+);
+const firstMegaKey = flatMegaSubcats[0]?.key ?? '';
+---
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={noindex ? 'noindex, follow' : 'index, follow, max-snippet:-1'} />
+    {!noindex && <link rel="canonical" href={canonicalUrl} />}
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <script is:inline>
+      (() => {
+        try {
+          const t = localStorage.getItem('proteus_matrix_theme');
+          if (t === 'light' || t === 'dark') {
+            document.documentElement.setAttribute('data-theme', t);
+          }
+        } catch {}
+      })();
+    </script>
+    <slot name="head" />
+  </head>
+  <body class="min-h-screen flex flex-col">
+    <header
+      class="sticky top-0 z-40 border-b"
+      style="background-color: var(--bg-chassis); border-color: var(--border-grid);"
+    >
+      <div class="max-w-[1600px] mx-auto px-3 sm:px-4 min-h-[48px] flex flex-wrap items-center justify-between gap-2 py-1.5">
+        <div class="flex items-center gap-3 sm:gap-5">
+          <a
+            href="/"
+            class="flex items-center gap-2 font-mono text-xs sm:text-sm font-bold tracking-tight no-underline"
+            style="color: var(--ink-primary); min-height: 32px;"
+          >
+            <span class="inline-block w-2.5 h-2.5" style="background-color: var(--accent-orange);"></span>
+            <span>PROTEUS // MATRIX</span>
+            <span
+              class="hidden md:inline-block px-1.5 py-0.5 text-[10px] border"
+              style="border-color: var(--border-grid); color: var(--ink-muted);"
+            >
+              {MATRIX_TOOLS.length} ENGINES
+            </span>
+          </a>
+
+          <nav aria-label="Primary Navigation" class="flex flex-wrap items-center gap-2 text-xs font-mono">
+            <!-- 1. ENGINES Split-Pane Mega-Menu -->
+            <div class="relative header-menu-wrap">
+              <button
+                type="button"
+                id="btn-menu-engines"
+                class="btn-instrument px-2.5 py-1 font-mono text-xs inline-flex items-center gap-1.5"
+                aria-expanded="false"
+                aria-controls="menu-engines"
+                aria-haspopup="true"
+              >
+                <span>ENGINES</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+
+              <div
+                id="menu-engines"
+                hidden
+                role="region"
+                aria-label="Matrix Engines Mega Menu"
+                class="menu-popover fixed left-2 right-2 top-14 sm:absolute sm:right-auto sm:left-0 sm:top-full sm:mt-1 sm:w-[740px] z-50 industrial-surface shadow-2xl"
+                style="border-color: var(--border-strong);"
+              >
+                <div
+                  class="px-3 py-2 border-b flex flex-wrap items-center justify-between gap-2 font-mono text-xs"
+                  style="border-color: var(--border-grid); background-color: var(--bg-well);"
+                >
+                  <span class="font-bold" style="color: var(--accent-amber);">
+                    ENGINE NAVIGATOR // {MATRIX_TOOLS.length} ROUTES
+                  </span>
+                  <div class="flex items-center gap-2">
+                    <a
+                      href="/matrix"
+                      class="btn-instrument px-2.5 py-1 text-xs no-underline inline-flex items-center"
+                    >
+                      MASTER DIRECTORY →
+                    </a>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12">
+                  <div
+                    class="sm:col-span-5 border-b sm:border-b-0 sm:border-r max-h-[360px] overflow-y-auto p-2 space-y-2"
+                    style="border-color: var(--border-grid); background-color: var(--bg-well);"
+                  >
+                    {megaDomains.map((dom) => (
+                      <div class="space-y-1">
+                        <div class="px-2 py-1 font-mono text-xs font-bold" style="color: var(--accent-amber);">
+                          {dom.code} ({dom.totalCount})
+                        </div>
+                        {dom.subcategories.map((sub, idx) => {
+                          const key = `${dom.id}__${idx}`;
+                          const isFirst = key === firstMegaKey;
+                          return (
+                            <button
+                              type="button"
+                              data-mega-sub={key}
+                              aria-pressed={isFirst ? 'true' : 'false'}
+                              class="w-full text-left px-2.5 py-1.5 font-mono text-xs flex items-center justify-between gap-2 border-l-2 min-h-[32px] cursor-pointer"
+                              style={`border-left-color: ${isFirst ? 'var(--accent-amber)' : 'transparent'}; color: ${isFirst ? 'var(--accent-amber)' : 'var(--ink-primary)'}; background-color: ${isFirst ? 'var(--bg-elevated)' : 'transparent'};`}
+                            >
+                              <span class="truncate">{sub.name}</span>
+                              <span class="tabular-nums shrink-0" style="color: var(--ink-muted);">({sub.count})</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div class="sm:col-span-7 p-2.5 max-h-[360px] overflow-y-auto">
+                    {flatMegaSubcats.map(({ key, dom, sub }) => (
+                      <div data-mega-panel={key} hidden={key !== firstMegaKey} class="space-y-2">
+                        <div
+                          class="flex items-center justify-between gap-2 pb-1.5 border-b font-mono text-xs"
+                          style="border-color: var(--border-grid);"
+                        >
+                          <span class="font-bold truncate" style="color: var(--ink-primary);">{sub.name}</span>
+                          <a
+                            href={`/category/${dom.id}`}
+                            class="no-underline hover:underline shrink-0 inline-flex items-center min-h-[32px]"
+                            style="color: var(--accent-amber);"
+                          >
+                            HUB ({sub.count}) →
+                          </a>
+                        </div>
+                        <div class="grid grid-cols-1 gap-1">
+                          {sub.tools.map((item) => (
+                            <a
+                              href={`/${item.slug}`}
+                              class="flex items-center justify-between gap-2 px-2.5 py-1.5 border font-mono text-xs no-underline hover:border-[var(--accent-amber)] min-h-[32px]"
+                              style="border-color: var(--border-grid); background-color: var(--bg-well); color: var(--ink-primary);"
+                            >
+                              <span class="truncate">{item.shortTitle}</span>
+                              <span
+                                class="shrink-0 text-xs"
+                                style={`color: ${item.policy === 'local_quarantine' ? 'var(--accent-emerald)' : 'var(--accent-amber)'};`}
+                              >
+                                {item.policy === 'local_quarantine'
+                                  ? 'QUARANTINE'
+                                  : item.policy === 'schema_and_scrubbed_only'
+                                    ? 'SCHEMA'
+                                    : 'INDEXED'}
+                              </span>
+                            </a>
+                          ))}
+                        </div>
+                        <div class="pt-1 flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+                          <a
+                            href={`/matrix?domain=${dom.id}`}
+                            class="underline inline-flex items-center min-h-[32px]"
+                            style="color: var(--ink-spec);"
+                          >
+                            FILTER {dom.code} →
+                          </a>
+                          <a
+                            href={`/category/${dom.id}`}
+                            class="underline inline-flex items-center min-h-[32px]"
+                            style="color: var(--accent-amber);"
+                          >
+                            OPEN DOMAIN HUB →
+                          </a>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <a
+              href="/matrix"
+              class="px-2.5 py-1 no-underline border font-bold inline-flex items-center hover:border-[var(--accent-amber)]"
+              style="border-color: var(--border-grid); color: var(--accent-amber); min-height: 32px;"
+            >
+              DIRECTORY
+            </a>
+            <a
+              href="/category/geospatial-tabular"
+              class="hidden 2xl:inline-flex items-center px-2 py-1 no-underline border border-transparent hover:border-[var(--border-grid)]"
+              style="color: var(--ink-spec); min-height: 32px;"
+            >
+              01 SPATIAL-TABULAR
+            </a>
+            <a
+              href="/category/regulated-fintech-sec"
+              class="hidden 2xl:inline-flex items-center px-2 py-1 no-underline border border-transparent hover:border-[var(--border-grid)]"
+              style="color: var(--ink-spec); min-height: 32px;"
+            >
+              02 REGULATED-SEC
+            </a>
+            <a
+              href="/category/ops-schema-codegen"
+              class="hidden 2xl:inline-flex items-center px-2 py-1 no-underline border border-transparent hover:border-[var(--border-grid)]"
+              style="color: var(--ink-spec); min-height: 32px;"
+            >
+              03 OPS-CODEGEN
+            </a>
+          </nav>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span
+            id="hud-compliance-indicator"
+            data-default-label={policyHudLabel}
+            class="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono border"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-spec); min-height: 32px;"
+          >
+            <span
+              id="hud-compliance-dot"
+              class="signal-dot"
+              style={`background-color: ${assimilationPolicy === 'local_quarantine' ? 'var(--accent-emerald)' : 'var(--accent-amber)'};`}
+            ></span>
+            <span id="hud-compliance-text">{policyHudLabel}</span>
+          </span>
+
+          <!-- 2. RECENT / PINS Click-Menu -->
+          <div class="relative header-menu-wrap">
+            <button
+              type="button"
+              id="btn-menu-recent"
+              class="btn-instrument px-2.5 py-1 font-mono text-xs inline-flex items-center gap-1"
+              aria-expanded="false"
+              aria-controls="menu-recent"
+              aria-haspopup="true"
+            >
+              <span>RECENT / PINS</span>
+              <span id="shell-pins-count" class="tabular-nums" style="color: var(--accent-amber);">(0)</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+
+            <div
+              id="menu-recent"
+              hidden
+              role="region"
+              aria-label="Recent and Pinned Engines"
+              class="menu-popover fixed left-2 right-2 top-14 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-1 sm:w-[380px] z-50 industrial-surface shadow-2xl p-3 space-y-3 font-mono text-xs"
+              style="border-color: var(--border-strong);"
+            >
+              <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border-grid);">
+                <span class="font-bold" style="color: var(--accent-amber);">PINNED & RECENT ENGINES</span>
+                <button type="button" id="btn-clear-recent-pins" class="btn-instrument px-2.5 py-1 text-xs">
+                  CLEAR
+                </button>
+              </div>
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold" style="color: var(--ink-spec);">PINNED</div>
+                <ul id="shell-pins-list" class="list-none m-0 p-0 space-y-1 max-h-40 overflow-y-auto"></ul>
+              </div>
+              <div class="space-y-1.5">
+                <div class="text-xs font-bold" style="color: var(--ink-spec);">RECENTLY USED</div>
+                <ul id="shell-recent-list" class="list-none m-0 p-0 space-y-1 max-h-40 overflow-y-auto"></ul>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="btn-open-search"
+            class="btn-instrument px-2.5 py-1 font-mono text-xs flex items-center gap-2"
+            aria-label={`Search ${MATRIX_TOOLS.length} transmutation engines`}
+          >
+            <span>MATRIX SEARCH</span>
+            <kbd
+              class="px-1 py-0.5 text-xs border"
+              style="border-color: var(--border-grid); color: var(--ink-muted);"
+            >
+              ⌘K
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            id="btn-open-pro-modal"
+            class="btn-instrument px-2.5 py-1 font-mono text-xs hidden sm:inline-flex items-center gap-1.5"
+            style="border-color: var(--accent-amber); color: var(--accent-amber);"
+          >
+            <span id="header-pro-label">PRO AIR-GAP</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-theme-toggle"
+            class="btn-instrument px-2.5 py-1 font-mono text-xs"
+            aria-label="Toggle dark and light theme"
+          >
+            THEME
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 w-full">
+      <slot />
+    </main>
+
+    <footer
+      class="border-t mt-12 py-6 text-xs font-mono"
+      style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-muted);"
+    >
+      <div class="max-w-[1600px] mx-auto px-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="m-0 font-bold" style="color: var(--ink-primary);">
+            PROTEUS DATA LLC // PRECISION B2B TRANSMUTATION MATRIX
+          </p>
+          <p class="m-0" style="color: var(--ink-muted);">
+            Free-tier Community Indexed routes scrub PII/PHI client-side before indexing cleaned schemas/payloads. Pro Air-Gapped mode enforces strict zero cloud egress.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <a href="/matrix" style="color: var(--accent-amber);" class="underline inline-flex items-center min-h-[32px] px-1">Directory</a>
+          <a href="/category/geospatial-tabular" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">Spatial & Tabular</a>
+          <a href="/category/regulated-fintech-sec" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">Regulated & SDKs</a>
+          <a href="/category/ops-schema-codegen" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">Ops & Codegen</a>
+          <a href="/privacy" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">Privacy Policy</a>
+          <a href="/terms" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">Terms of Service</a>
+          <a href="/sitemap-index.xml" style="color: var(--ink-spec);" class="underline inline-flex items-center min-h-[32px] px-1">XML Sitemaps</a>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Command+K Matrix Search Modal -->
+    <div
+      id="matrix-search-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="search-modal-title"
+      hidden
+      class="fixed inset-0 z-50 flex items-start justify-center pt-16 px-4"
+      style="background-color: rgba(6, 7, 8, 0.82);"
+    >
+      <div
+        class="w-full max-w-2xl industrial-surface shadow-2xl"
+        style="border-color: var(--border-strong);"
+      >
+        <div
+          class="flex items-center justify-between px-3 py-2 border-b font-mono text-xs"
+          style="border-color: var(--border-grid); background-color: var(--bg-well);"
+        >
+          <span id="search-modal-title" style="color: var(--accent-amber);">
+            MATRIX REGISTRY JUMP // {MATRIX_TOOLS.length} ROUTES
+          </span>
+          <button
+            type="button"
+            id="btn-close-search"
+            class="btn-instrument px-2 py-0.5 text-xs font-mono"
+            aria-label="Close search"
+          >
+            ESC
+          </button>
+        </div>
+        <div class="p-3 border-b" style="border-color: var(--border-grid);">
+          <label for="matrix-search-input" class="sr-only">Search transmutation converters</label>
+          <input
+            id="matrix-search-input"
+            type="search"
+            autocomplete="off"
+            placeholder="Filter by format, spec, or domain (e.g., geojson, duckdb, x12-837, zod, swift)..."
+            class="w-full px-3 py-2 font-mono text-sm border"
+            style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+          />
+        </div>
+        <ul
+          id="matrix-search-results"
+          class="list-none m-0 p-0 max-h-80 overflow-y-auto divide-y"
+          style="border-color: var(--border-grid);"
+        ></ul>
+      </div>
+    </div>
+
+    <!-- Pro Air-Gapped License Key Modal -->
+    <div
+      id="pro-license-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pro-modal-title"
+      hidden
+      class="fixed inset-0 z-50 flex items-center justify-center px-4"
+      style="background-color: rgba(6, 7, 8, 0.84);"
+    >
+      <div
+        class="w-full max-w-lg industrial-surface"
+        style="border-color: var(--border-strong);"
+      >
+        <div
+          class="flex items-center justify-between px-4 py-2.5 border-b font-mono text-xs"
+          style="border-color: var(--border-grid); background-color: var(--bg-well);"
+        >
+          <span id="pro-modal-title" style="color: var(--accent-amber);">
+            PROTEUS PRO // STRICT AIR-GAPPED LICENSE
+          </span>
+          <button
+            type="button"
+            id="btn-close-pro"
+            class="btn-instrument px-2 py-0.5 text-xs font-mono"
+            aria-label="Close Pro modal"
+          >
+            CLOSE
+          </button>
+        </div>
+        <div class="p-4 space-y-4 text-sm">
+          <div class="grid grid-cols-2 gap-3 font-mono text-xs">
+            <div class="p-3 industrial-well">
+              <div class="font-bold" style="color: var(--ink-primary);">$9 / MO INDIVIDUAL</div>
+              <div class="mt-1" style="color: var(--ink-muted);">
+                Zero Cloud Sync (`egressDisabled = true`) across all {MATRIX_TOOLS.length} engines + 500-file ZIP batch queue.
+              </div>
+            </div>
+            <div class="p-3 industrial-well">
+              <div class="font-bold" style="color: var(--ink-primary);">$15 / MO TEAM</div>
+              <div class="mt-1" style="color: var(--ink-muted);">
+                Multi-seat HMAC license key, air-gapped compliance audit badge, and bulk ZIP processing.
+              </div>
+            </div>
+          </div>
+
+          <form id="pro-license-form" class="space-y-3">
+            <label for="pro-license-input" class="block font-mono text-xs" style="color: var(--ink-spec);">
+              ENTER SIGNED PRO LICENSE KEY (`PTX-PRO-IND-YYYYMMDD-...`)
+            </label>
+            <input
+              id="pro-license-input"
+              type="text"
+              placeholder="PTX-PRO-IND-20271231-XXXXXXXXXXXX"
+              class="w-full px-3 py-2 font-mono text-xs border"
+              style="background-color: var(--bg-well); border-color: var(--border-grid); color: var(--ink-primary);"
+            />
+            <div id="pro-license-feedback" class="font-mono text-xs min-h-[18px]" style="color: var(--ink-muted);"></div>
+            <div class="flex items-center justify-between gap-2">
+              <button type="submit" class="btn-execute px-4 py-2 font-mono text-xs">
+                VERIFY & LOCK AIR-GAP
+              </button>
+              <button
+                type="button"
+                id="btn-clear-pro"
+                class="btn-instrument px-3 py-2 font-mono text-xs"
+              >
+                REVERT TO FREE TIER
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      import '../scripts/shell-client';
+    </script>
+  </body>
+</html>

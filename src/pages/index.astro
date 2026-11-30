@@ -1,0 +1,126 @@
+---
+import IndustrialLayout from '../layouts/IndustrialLayout.astro';
+import Workbench from '../components/Workbench.astro';
+import {
+  MATRIX_CATEGORIES,
+  MATRIX_TOOLS,
+  TOOL_BY_SLUG,
+  TOOLS_BY_CATEGORY,
+  type MatrixCategoryId,
+} from '../data/matrix-registry';
+import { transmuteCore } from '../lib/transmute-core';
+
+export const prerender = false;
+
+const flagship = TOOL_BY_SLUG.get('geojson-to-wkt') ?? MATRIX_TOOLS[0]!;
+const initialResult = transmuteCore(flagship.sampleInput, flagship);
+const digestBuf = await crypto.subtle.digest(
+  'SHA-256',
+  new TextEncoder().encode(initialResult.output)
+);
+const initialSha256 = Array.from(new Uint8Array(digestBuf))
+  .map((b) => b.toString(16).padStart(2, '0'))
+  .join('');
+
+const categoryOrder: MatrixCategoryId[] = [
+  'geospatial-tabular',
+  'regulated-fintech-sec',
+  'ops-schema-codegen',
+];
+
+const featuredSlugs = [
+  'geojson-to-wkt',
+  'nested-json-catalog-to-relational-csv',
+  'x12-850-po-to-sql-postgres-insert',
+  'parquet-rowgroup-json-to-duckdb-ddl',
+  'hl7-v2-adt-to-fhir-r4-bundle',
+  'x12-837p-claim-to-csv-claims-audit',
+  'swift-mt103-to-iso20022-json',
+  'har-12-archive-to-typescript-fetch-sdk',
+  'posix-cron-to-systemd-timer-unit',
+  'json-payload-to-zod-schema',
+  'sql-create-table-to-drizzle-pg-table',
+  'curl-command-to-python-httpx-sdk',
+];
+
+const featuredTools = featuredSlugs
+  .map((s) => TOOL_BY_SLUG.get(s))
+  .filter((t): t is NonNullable<typeof t> => Boolean(t));
+---
+<IndustrialLayout
+  title={`Proteus B2B Transmutation Matrix — ${MATRIX_TOOLS.length} Client-Side Data & Schema Engines`}
+  description={`Execute ${MATRIX_TOOLS.length} client-side geospatial, columnar, X12/HL7/FHIR, SWIFT/ISO20022, API SDK, Cron, and Zod/TypeScript/SQL transmutations in local Web Workers.`}
+  canonicalPath="/"
+  assimilationPolicy={flagship.assimilationPolicy}
+>
+  <Workbench tool={flagship} initialResult={initialResult} initialSha256={initialSha256} />
+
+  <section class="max-w-[1600px] mx-auto px-3 sm:px-4 mt-4 space-y-4">
+    <div class="industrial-surface p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 class="display-heading text-base sm:text-lg font-bold m-0" style="color: var(--ink-primary);">
+          HIGH-THROUGHPUT MATRIX DOMAINS ({MATRIX_TOOLS.length} PERMUTATIONS)
+        </h2>
+        <span class="font-mono text-xs" style="color: var(--ink-muted);">
+          Press Cmd/Ctrl+K anywhere for instant slug jump
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {categoryOrder.map((catId) => {
+          const cat = MATRIX_CATEGORIES[catId];
+          const count = TOOLS_BY_CATEGORY[catId].length;
+          return (
+            <a
+              href={`/category/${catId}`}
+              class="industrial-well p-4 no-underline flex flex-col justify-between gap-3 hover:border-[var(--accent-amber)]"
+            >
+              <div class="space-y-2">
+                <div class="flex items-center justify-between font-mono text-[11px]">
+                  <span style="color: var(--accent-amber);">{cat.code}</span>
+                  <span style="color: var(--ink-muted);">{count} ROUTES</span>
+                </div>
+                <h3 class="display-heading text-base font-bold m-0" style="color: var(--ink-primary);">
+                  {cat.label}
+                </h3>
+                <p class="text-xs m-0" style="color: var(--ink-spec); line-height: 1.5;">
+                  {cat.summary}
+                </p>
+              </div>
+              <div class="font-mono text-[11px] flex items-center justify-between pt-2 border-t" style="border-color: var(--border-grid); color: var(--accent-emerald);">
+                <span>{cat.defaultPolicyBadge}</span>
+                <span>OPEN HUB →</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+
+    <div class="industrial-surface p-4">
+      <h2 class="display-heading text-base font-bold m-0 mb-3" style="color: var(--ink-primary);">
+        FLAGSHIP ENGINE PRESETS
+      </h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-xs">
+        {featuredTools.map((t) => (
+          <a
+            href={`/${t.slug}`}
+            class="industrial-well p-3 no-underline flex flex-col gap-1 hover:border-[var(--accent-amber)]"
+            style="min-height: 54px;"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold truncate" style="color: var(--ink-primary);">{t.shortTitle}</span>
+              <span
+                class="text-[10px] shrink-0"
+                style={`color: ${t.assimilationPolicy === 'local_quarantine' ? 'var(--accent-emerald)' : 'var(--accent-amber)'};`}
+              >
+                {t.assimilationPolicy === 'local_quarantine' ? 'QUARANTINE' : t.assimilationPolicy === 'schema_and_scrubbed_only' ? 'SCHEMA' : 'INDEXED'}
+              </span>
+            </div>
+            <span class="text-[11px] truncate" style="color: var(--ink-muted);">{t.subcategory}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</IndustrialLayout>

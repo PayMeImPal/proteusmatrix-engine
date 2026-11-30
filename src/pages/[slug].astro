@@ -1,0 +1,296 @@
+---
+import IndustrialLayout from '../layouts/IndustrialLayout.astro';
+import Workbench from '../components/Workbench.astro';
+import {
+  getRelatedTools,
+  MATRIX_CATEGORIES,
+  TOOL_BY_SLUG,
+} from '../data/matrix-registry';
+import { transmuteCore } from '../lib/transmute-core';
+
+export const prerender = false;
+
+const slug = Astro.params.slug ?? '';
+const tool = TOOL_BY_SLUG.get(slug);
+
+if (!tool) {
+  Astro.response.status = 404;
+}
+
+const initialResult = tool ? transmuteCore(tool.sampleInput, tool) : null;
+let initialSha256 = '';
+if (initialResult) {
+  const digestBuf = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(initialResult.output)
+  );
+  initialSha256 = Array.from(new Uint8Array(digestBuf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+const categoryMeta = tool ? MATRIX_CATEGORIES[tool.category] : null;
+const relatedTools = tool ? getRelatedTools(tool, 12) : [];
+
+const siteOrigin = Astro.site?.toString().replace(/\/$/, '') || 'https://proteusmatrix.com';
+const pageUrl = `${siteOrigin}/${slug}`;
+
+const policyText =
+  tool?.assimilationPolicy === 'local_quarantine'
+    ? 'Strict Local Quarantine — payloads matching HL7 v2, HIPAA X12 837/835, or FHIR R4 never leave your browser.'
+    : tool?.assimilationPolicy === 'schema_and_scrubbed_only'
+      ? 'Scrubbed Schema Index (Free Tier) — raw rows and secrets are stripped client-side; only redacted field schemas are indexed unless Pro Air-Gapped mode is active.'
+      : 'Community Indexed (Free Tier) — PII/PHI patterns (SSNs, bearer tokens, cards, emails) are redacted in your browser before compressed non-sensitive telemetry is indexed, unless Pro Air-Gapped mode is active.';
+
+const faqs = tool && initialResult
+  ? [
+      {
+        q: `Does ${tool.title} process payloads inside the browser without uploading raw files to run conversions?`,
+        a: `Yes. All parsing, AST inspection, and serialization run locally inside a dedicated browser Web Worker. ${policyText}`,
+      },
+      {
+        q: `What byte-efficiency delta does ${tool.sourceFormat.shortLabel} to ${tool.targetFormat.shortLabel} produce?`,
+        a: `On the canonical ${tool.sourceFormat.specStandard} fixture (${initialResult.inputBytes} bytes), transmuting to ${tool.targetFormat.specStandard} produces ${initialResult.outputBytes} bytes (${initialResult.byteDeltaPct > 0 ? '+' : ''}${initialResult.byteDeltaPct}% raw delta, ~${initialResult.gzipEstimateBytes} bytes gzipped) across ${initialResult.rowCount} parsed record(s).`,
+      },
+      {
+        q: `How do I enforce zero cloud egress and batch-process 500 ${tool.sourceFormat.shortLabel} files?`,
+        a: `Activate a Proteus Pro Air-Gapped license key ($9/mo Individual or $15/mo Team) in the telemetry bar. Pro mode sets egressDisabled=true across every engine and enables the local 500-file Web Worker ZIP packager.`,
+      },
+    ]
+  : [];
+
+const softwareJsonLd = tool
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: `${tool.title} — Proteus Matrix`,
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Any (WebAssembly / Web Worker)',
+      url: pageUrl,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      description: `Client-side Web Worker converter transforming ${tool.sourceFormat.label} (${tool.sourceFormat.specStandard}) into ${tool.targetFormat.label} (${tool.targetFormat.specStandard}).`,
+    })
+  : '';
+
+const faqJsonLd = tool
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((item) => ({
+        '@type': 'Question',
+        name: item.q,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: item.a,
+        },
+      })),
+    })
+  : '';
+
+const breadcrumbJsonLd = tool && categoryMeta
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Proteus Matrix', item: siteOrigin },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: categoryMeta.label,
+          item: `${siteOrigin}/category/${tool.category}`,
+        },
+        { '@type': 'ListItem', position: 3, name: tool.title, item: pageUrl },
+      ],
+    })
+  : '';
+---
+
+{tool && initialResult && categoryMeta ? (
+  <IndustrialLayout
+    title={`${tool.title} — Client-Side Worker & Schema Engine | Proteus Matrix`}
+    description={`Transform ${tool.sourceFormat.label} (${tool.sourceFormat.specStandard}) to ${tool.targetFormat.label} (${tool.targetFormat.specStandard}) locally in Web Workers with live AST diffing (${initialResult.fieldMappings.length} fields mapped).`}
+    canonicalPath={`/${tool.slug}`}
+    assimilationPolicy={tool.assimilationPolicy}
+  >
+    <Fragment slot="head">
+      <script type="application/ld+json" set:html={softwareJsonLd} />
+      <script type="application/ld+json" set:html={faqJsonLd} />
+      <script type="application/ld+json" set:html={breadcrumbJsonLd} />
+    </Fragment>
+
+    <nav aria-label="Breadcrumb" class="max-w-[1600px] mx-auto px-3 sm:px-4 pt-2.5 font-mono text-[11px]" style="color: var(--ink-muted);">
+      <ol class="list-none m-0 p-0 flex flex-wrap items-center gap-2">
+        <li><a href="/" style="color: var(--ink-spec);" class="no-underline hover:underline">MATRIX</a></li>
+        <li>/</li>
+        <li>
+          <a href={`/category/${tool.category}`} style="color: var(--ink-spec);" class="no-underline hover:underline">
+            {categoryMeta.label.toUpperCase()}
+          </a>
+        </li>
+        <li>/</li>
+        <li style="color: var(--ink-primary);">{tool.slug}</li>
+      </ol>
+    </nav>
+
+    <Workbench tool={tool} initialResult={initialResult} initialSha256={initialSha256} />
+
+    <!-- Anti-Doorway Computed Engineering Specifications -->
+    <section class="max-w-[1600px] mx-auto px-3 sm:px-4 mt-4 space-y-4">
+      <!-- 1. Computed Byte-Efficiency & Wire Density Matrix -->
+      <div class="industrial-surface p-4">
+        <h2 class="display-heading text-base sm:text-lg font-bold m-0 mb-3" style="color: var(--ink-primary);">
+          COMPUTED WIRE EFFICIENCY & PAYLOAD TELEMETRY
+        </h2>
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-2 font-mono text-xs tabular-nums">
+          <div class="industrial-well p-3">
+            <div style="color: var(--ink-muted);">SOURCE FIXTURE BYTES</div>
+            <div class="text-base font-bold mt-1" style="color: var(--ink-primary);">
+              {initialResult.inputBytes} B
+            </div>
+            <div class="text-[11px] mt-0.5" style="color: var(--ink-muted);">{tool.sourceFormat.mimeType}</div>
+          </div>
+          <div class="industrial-well p-3">
+            <div style="color: var(--ink-muted);">EMITTED TARGET BYTES</div>
+            <div class="text-base font-bold mt-1" style="color: var(--ink-primary);">
+              {initialResult.outputBytes} B
+            </div>
+            <div class="text-[11px] mt-0.5" style="color: var(--ink-muted);">{tool.targetFormat.mimeType}</div>
+          </div>
+          <div class="industrial-well p-3">
+            <div style="color: var(--ink-muted);">RAW SIZE DELTA</div>
+            <div class="text-base font-bold mt-1" style="color: var(--accent-amber);">
+              {initialResult.byteDeltaPct > 0 ? `+${initialResult.byteDeltaPct}` : initialResult.byteDeltaPct}%
+            </div>
+            <div class="text-[11px] mt-0.5" style="color: var(--ink-muted);">Uncompressed framing shift</div>
+          </div>
+          <div class="industrial-well p-3">
+            <div style="color: var(--ink-muted);">GZIP ESTIMATE</div>
+            <div class="text-base font-bold mt-1" style="color: var(--accent-emerald);">
+              ~{initialResult.gzipEstimateBytes} B
+            </div>
+            <div class="text-[11px] mt-0.5" style="color: var(--ink-muted);">Streaming wire projection</div>
+          </div>
+          <div class="industrial-well p-3">
+            <div style="color: var(--ink-muted);">SCHEMA SIGNATURE</div>
+            <div class="text-base font-bold mt-1 truncate" style="color: var(--ink-primary);">
+              {initialResult.schemaSignature}
+            </div>
+            <div class="text-[11px] mt-0.5" style="color: var(--ink-muted);">
+              {initialResult.rowCount} record(s) · {initialResult.lineCount} lines
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Computed Field-Mapping & AST Translation Matrix -->
+      <div class="industrial-surface p-4 overflow-x-auto">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="display-heading text-base sm:text-lg font-bold m-0" style="color: var(--ink-primary);">
+            EXTRACTED FIELD-MAPPING MATRIX ({initialResult.fieldMappings.length} SYMBOLS)
+          </h2>
+          <span class="font-mono text-xs" style="color: var(--ink-muted);">
+            Computed deterministically from canonical {tool.sourceFormat.shortLabel} fixture
+          </span>
+        </div>
+        <table class="w-full border-collapse font-mono text-xs text-left">
+          <thead>
+            <tr class="border-b" style="border-color: var(--border-grid); color: var(--ink-muted);">
+              <th class="py-2 pr-3">SOURCE PATH</th>
+              <th class="py-2 pr-3">INFERRED TYPE</th>
+              <th class="py-2 pr-3">TARGET IDENTIFIER</th>
+              <th class="py-2 pr-3">TARGET TYPE</th>
+              <th class="py-2 pr-3">NULLABLE</th>
+              <th class="py-2">SYNTHETIC VALUE</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-grid);">
+            {initialResult.fieldMappings.map((fm) => (
+              <tr>
+                <td class="py-2 pr-3 font-bold" style="color: var(--ink-primary);">{fm.sourcePath}</td>
+                <td class="py-2 pr-3" style="color: var(--accent-amber);">{fm.sourceType}</td>
+                <td class="py-2 pr-3" style="color: var(--ink-spec);">{fm.targetField}</td>
+                <td class="py-2 pr-3" style="color: var(--accent-emerald);">{fm.targetType}</td>
+                <td class="py-2 pr-3" style="color: var(--ink-muted);">{fm.nullable ? 'YES' : 'NO'}</td>
+                <td class="py-2" style="color: var(--ink-muted);">{fm.samplePreview}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 3. Dialect Specification & Compliance Posture -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="industrial-surface p-4 space-y-2">
+          <h2 class="display-heading text-base font-bold m-0" style="color: var(--ink-primary);">
+            DIALECT & ASSIMILATION COMPLIANCE POSTURE
+          </h2>
+          <p class="text-sm m-0" style="color: var(--ink-spec); line-height: 1.55;">
+            {tool.sourceFormat.label} ({tool.sourceFormat.specStandard}) is typically used for {tool.sourceFormat.typicalUseCase.toLowerCase()}. Converting to {tool.targetFormat.label} ({tool.targetFormat.specStandard}) targets {tool.targetFormat.typicalUseCase.toLowerCase()}.
+          </p>
+          <div class="industrial-well p-3 font-mono text-xs" style="color: var(--ink-spec);">
+            <strong>DATA HANDLING POLICY ({tool.assimilationPolicy.toUpperCase()}):</strong> {policyText}
+          </div>
+        </div>
+
+        <div class="industrial-surface p-4 space-y-3">
+          <h2 class="display-heading text-base font-bold m-0" style="color: var(--ink-primary);">
+            TECHNICAL FAQ
+          </h2>
+          <dl class="m-0 space-y-3 text-sm">
+            {faqs.map((f) => (
+              <div class="industrial-well p-3">
+                <dt class="font-bold font-mono text-xs" style="color: var(--ink-primary);">{f.q}</dt>
+                <dd class="m-0 mt-1 text-xs" style="color: var(--ink-spec); line-height: 1.5;">{f.a}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+
+      <!-- 4. Related & Reverse Transmutation Mesh -->
+      <div class="industrial-surface p-4">
+        <h2 class="display-heading text-base font-bold m-0 mb-3" style="color: var(--ink-primary);">
+          ADJACENT MATRIX TRANSMUTATIONS
+        </h2>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 font-mono text-xs">
+          {relatedTools.map((rel) => (
+            <a
+              href={`/${rel.slug}`}
+              class="industrial-well p-2.5 no-underline flex items-center justify-between gap-2 hover:border-[var(--accent-amber)]"
+              style="color: var(--ink-primary); min-height: 40px;"
+            >
+              <span class="truncate">{rel.shortTitle}</span>
+              <span class="text-[10px] shrink-0" style="color: var(--ink-muted);">→</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  </IndustrialLayout>
+) : (
+  <IndustrialLayout
+    title="404 Engine Not Found | Proteus Matrix"
+    description="Requested transmutation engine slug does not exist in the Proteus Matrix registry."
+    canonicalPath="/404"
+    noindex={true}
+  >
+    <section class="max-w-3xl mx-auto px-4 py-16">
+      <div class="industrial-surface p-6 font-mono space-y-4">
+        <div class="text-xs" style="color: var(--accent-orange);">ERR_404 // UNKNOWN MATRIX SLUG</div>
+        <h1 class="display-heading text-2xl font-bold m-0" style="color: var(--ink-primary);">
+          Transmutation Route `{slug}` Not Registered
+        </h1>
+        <p class="text-sm m-0" style="color: var(--ink-muted);">
+          Verify the canonical source-to-target slug or press Cmd/Ctrl+K to search all registered converters.
+        </p>
+        <a href="/" class="btn-execute inline-flex items-center px-4 py-2 text-xs no-underline">
+          RETURN TO WORKBENCH
+        </a>
+      </div>
+    </section>
+  </IndustrialLayout>
+)}

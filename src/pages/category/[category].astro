@@ -1,0 +1,81 @@
+---
+import IndustrialLayout from '../../layouts/IndustrialLayout.astro';
+import {
+  MATRIX_CATEGORIES,
+  TOOLS_BY_CATEGORY,
+  type MatrixCategoryId,
+  type MatrixToolSpec,
+} from '../../data/matrix-registry';
+
+export const prerender = false;
+
+const categoryParam = Astro.params.category as MatrixCategoryId | undefined;
+const meta = categoryParam ? MATRIX_CATEGORIES[categoryParam] : undefined;
+
+if (!meta || !categoryParam) {
+  Astro.response.status = 404;
+}
+
+const tools = meta && categoryParam ? TOOLS_BY_CATEGORY[categoryParam] : [];
+const grouped = new Map<string, MatrixToolSpec[]>();
+for (const tool of tools) {
+  const arr = grouped.get(tool.subcategory) ?? [];
+  arr.push(tool);
+  grouped.set(tool.subcategory, arr);
+}
+---
+
+{meta && categoryParam ? (
+  <IndustrialLayout
+    title={`${meta.label} (${tools.length} Engines) | Proteus Matrix`}
+    description={meta.summary}
+    canonicalPath={`/category/${categoryParam}`}
+    assimilationPolicy={categoryParam === 'regulated-fintech-sec' ? 'schema_and_scrubbed_only' : 'full_clean'}
+  >
+    <div class="max-w-[1600px] mx-auto px-3 sm:px-4 pt-4 space-y-4">
+      <div class="industrial-surface crosshair-node p-4">
+        <div class="font-mono text-xs" style="color: var(--accent-amber);">{meta.code}</div>
+        <h1 class="display-heading text-2xl font-bold mt-1 m-0" style="color: var(--ink-primary);">
+          {meta.label} ({tools.length} Converters)
+        </h1>
+        <p class="text-sm mt-2 m-0 max-w-3xl" style="color: var(--ink-spec);">
+          {meta.summary}
+        </p>
+      </div>
+
+      {Array.from(grouped.entries()).map(([subcat, list]) => (
+        <section class="industrial-surface p-4">
+          <h2 class="display-heading text-base font-bold m-0 mb-3" style="color: var(--ink-primary);">
+            {subcat} ({list.length})
+          </h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2 font-mono text-xs">
+            {list.map((tool) => (
+              <a
+                href={`/${tool.slug}`}
+                class="industrial-well p-2.5 no-underline flex items-center justify-between gap-2 hover:border-[var(--accent-amber)]"
+                style="color: var(--ink-primary); min-height: 40px;"
+              >
+                <span class="truncate">{tool.shortTitle}</span>
+                <span class="text-[10px] shrink-0" style="color: var(--ink-muted);">
+                  {tool.assimilationPolicy === 'local_quarantine' ? 'LOCAL' : '→'}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  </IndustrialLayout>
+) : (
+  <IndustrialLayout
+    title="404 Category Not Found | Proteus Matrix"
+    description="Requested category hub does not exist."
+    canonicalPath="/404"
+    noindex={true}
+  >
+    <div class="max-w-3xl mx-auto px-4 py-16 font-mono">
+      <h1 style="color: var(--ink-primary);">Category not found</h1>
+      <a href="/" class="btn-execute inline-flex px-4 py-2 text-xs no-underline">HOME</a>
+    </div>
+  </IndustrialLayout>
+)}

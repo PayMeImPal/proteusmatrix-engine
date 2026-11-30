@@ -1,0 +1,20 @@
+name = "proteusmatrix"
+main = "dist/_worker.js/index.js"
+compatibility_date = "2025-02-14"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+
+[[routes]]
+pattern = "proteusmatrix.com"
+custom_domain = true
+
+[[routes]]
+pattern = "www.proteusmatrix.com"
+custom_domain = true
+
+[vars]
+SITE_ORIGIN = "https://proteusmatrix.com"
+ALLOW_DEV_EVAL_KEY = "false"

@@ -1,0 +1,866 @@
+---
+import type { MatrixToolSpec } from '../data/matrix-registry';
+import { getCompatibleSwitchers, getScenarioPresets } from '../lib/navigation-graph';
+import { evaluateAndScrubForAssimilation } from '../lib/pii-scrubber';
+import type { TransmuteResult } from '../lib/transmute-core';
+
+interface Props {
+  tool: MatrixToolSpec;
+  initialResult: TransmuteResult;
+  initialSha256: string;
+}
+
+const { tool, initialResult, initialSha256 } = Astro.props;
+
+const switchers = getCompatibleSwitchers(tool, 14);
+const presets = getScenarioPresets(tool);
+const serializedPresets = JSON.stringify(presets);
+
+const maxInitialBytes = Math.max(
+  1,
+  initialResult.inputBytes,
+  initialResult.outputBytes,
+  initialResult.gzipEstimateBytes
+);
+const initSrcScale = Math.min(1, Math.max(0.02, initialResult.inputBytes / maxInitialBytes)).toFixed(3);
+const initTgtScale = Math.min(1, Math.max(0.02, initialResult.outputBytes / maxInitialBytes)).toFixed(3);
+const initGzipScale = Math.min(1, Math.max(0.02, initialResult.gzipEstimateBytes / maxInitialBytes)).toFixed(3);
+
+const defaultTableName = tool.defaultDialect.tableName ?? 'proteus_records';
+const defaultSrid = tool.defaultDialect.srid ?? 4326;
+const defaultDelimKey =
+  tool.defaultDialect.delimiter === '\t'
+    ? 'tab'
+    : tool.defaultDialect.delimiter === '|'
+      ? 'pipe'
+      : 'comma';
+const defaultIndent = tool.defaultDialect.indent ?? 2;
+const defaultStrictNulls = tool.defaultDialect.strictNulls !== false;
+
+const serializedTool = JSON.stringify({
+  slug: tool.slug,
+  shortTitle: tool.shortTitle,
+  engineFamily: tool.engineFamily,
+  assimilationPolicy: tool.assimilationPolicy,
+  sourceFormat: {
+    id: tool.sourceFormat.id,
+    label: tool.sourceFormat.label,
+    shortLabel: tool.sourceFormat.shortLabel,
+    fileExt: tool.sourceFormat.fileExt,
+  },
+  targetFormat: {
+    id: tool.targetFormat.id,
+    label: tool.targetFormat.label,
+    shortLabel: tool.targetFormat.shortLabel,
+    fileExt: tool.targetFormat.fileExt,
+  },
+  defaultDialect: tool.defaultDialect,
+  sampleInput: tool.sampleInput,
+  initialOutput: initialResult.output,
+});
+
+const initialOutputLines = initialResult.output.split('\n');
+const initialInputLines = tool.sampleInput.split('\n');
+const privacyStripDefault =
+  tool.assimilationPolicy === 'local_quarantine'
+    ? 'PRIVACY MODE: AUTO-QUARANTINED (LOCAL ONLY)'
+    : 'PRIVACY MODE: COMMUNITY [UNLOCK AIR-GAPPED PRO]';
+
+const initialAuditDecision = evaluateAndScrubForAssimilation({
+  toolSlug: tool.slug,
+  assimilationPolicy: tool.assimilationPolicy,
+  rawInput: tool.sampleInput,
+  transmutedOutput: initialResult.output,
+  fieldMappings: initialResult.fieldMappings,
+  rowCount: initialResult.rowCount,
+  schemaSignature: initialResult.schemaSignature,
+  sha256: initialSha256,
+  egressDisabled: false,
+});
+
+const initialPolicyClass =
+  tool.assimilationPolicy === 'local_quarantine' ||
+  initialAuditDecision.reason === 'DETECTED_HIPAA_PHI_SIGNATURE'
+    ? 'AUTO-QUARANTINED'
+    : tool.assimilationPolicy === 'schema_and_scrubbed_only'
+      ? 'SCHEMA-ONLY'
+      : 'COMMUNITY INDEXED';
+
+const initialAuditPreview = initialAuditDecision.allowDispatch
+  ? initialAuditDecision.sanitizedPayload.slice(0, 4096)
+  : '[ZERO EGRESS — QUARANTINE LOCKED]';
+---
+<section
+  id="transmutation-workbench"
+  data-tool={serializedTool}
+  data-presets={serializedPresets}
+  class="max-w-[1600px] mx-auto px-3 sm:px-4 pt-3 pb-4"
+>
+  <!-- Title & Control Bar -->
+  <div class="industrial-surface crosshair-node p-3 mb-2">
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="space-y-1.5">
+        <div class="flex flex-wrap items-center gap-2 font-mono text-xs" style="color: var(--ink-muted);">
+          <span>{tool.subcategory.toUpperCase()}</span>
+          <span>/</span>
+          <span>{tool.sourceFormat.specStandard} → {tool.targetFormat.specStandard}</span>
+          <span
+            class="px-1.5 py-0.5 border"
+            style={`border-color: var(--border-grid); color: ${
+              tool.assimilationPolicy === 'local_quarantine'
+                ? 'var(--accent-emerald)'
+                : 'var(--accent-amber)'
+            };`}
+          >
+            {tool.assimilationPolicy === 'local_quarantine'
+              ? 'PHI/PII LOCAL QUARANTINE'
+              : tool.assimilationPolicy === 'schema_and_scrubbed_only'
+                ? 'SCRUBBED SCHEMA INDEX'
+                : 'PII-SCRUBBED COMMUNITY INDEX'}
+          </span>
+        </div>
+        <h1 class="display-heading text-xl sm:text-2xl font-bold mt-1 m-0" style="color: var(--ink-primary);">
+          {tool.title}
+        </h1>
+
+        <!-- Format-Pair Switchers, Pin & Piped Payload Banner -->
+        <div class="flex flex-wrap items-center gap-2 pt-1 font-mono text-xs">
+          <div class="relative wb-menu-wrap">
+            <button
+              type="button"
+              id="btn-wb-source-menu"
+              class="btn-instrument px-2.5 py-1 text-xs inline-flex items-center gap-1"
+              aria-expanded="false"
+              aria-controls="menu-wb-source"
+              aria-haspopup="true"
+            >
+              <span>SOURCE: {tool.sourceFormat.shortLabel}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div
+              id="menu-wb-source"
+              hidden
+              role="region"
+              aria-label="Alternative Source Formats"
+              class="menu-popover fixed left-2 right-2 top-36 sm:absolute sm:right-auto sm:left-0 sm:top-full sm:mt-1 sm:w-80 z-40 max-h-72 overflow-y-auto industrial-surface shadow-2xl p-2 space-y-1"
+              style="border-color: var(--border-strong);"
+            >
+              <div class="px-2 py-1 text-xs font-bold border-b" style="border-color: var(--border-grid); color: var(--accent-amber);">
+                SWITCH SOURCE FOR {tool.targetFormat.shortLabel}
+              </div>
+              {switchers.alternativeSources.length > 0 ? (
+                switchers.alternativeSources.map((item) => (
+                  <a
+                    href={`/${item.slug}`}
+                    class="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-transparent hover:border-[var(--border-grid)] hover:bg-[var(--bg-elevated)] font-mono text-xs no-underline min-h-[32px]"
+                    style="color: var(--ink-primary);"
+                  >
+                    <span class="truncate font-bold">{item.sourceLabel}</span>
+                    <span class="truncate text-xs" style="color: var(--ink-spec);">→ {item.targetLabel}</span>
+                  </a>
+                ))
+              ) : (
+                <div class="px-2.5 py-2 text-xs" style="color: var(--ink-muted);">
+                  No alternate sources targeting {tool.targetFormat.shortLabel}.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <span style="color: var(--ink-muted);" aria-hidden="true">→</span>
+
+          <div class="relative wb-menu-wrap">
+            <button
+              type="button"
+              id="btn-wb-target-menu"
+              class="btn-instrument px-2.5 py-1 text-xs inline-flex items-center gap-1"
+              aria-expanded="false"
+              aria-controls="menu-wb-target"
+              aria-haspopup="true"
+            >
+              <span>TARGET: {tool.targetFormat.shortLabel}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div
+              id="menu-wb-target"
+              hidden
+              role="region"
+              aria-label="Alternative Target Formats"
+              class="menu-popover fixed left-2 right-2 top-36 sm:absolute sm:right-auto sm:left-0 sm:top-full sm:mt-1 sm:w-80 z-40 max-h-72 overflow-y-auto industrial-surface shadow-2xl p-2 space-y-1"
+              style="border-color: var(--border-strong);"
+            >
+              <div class="px-2 py-1 text-xs font-bold border-b" style="border-color: var(--border-grid); color: var(--accent-amber);">
+                SWITCH TARGET FROM {tool.sourceFormat.shortLabel}
+              </div>
+              {switchers.alternativeTargets.length > 0 ? (
+                switchers.alternativeTargets.map((item) => (
+                  <a
+                    href={`/${item.slug}`}
+                    class="flex items-center justify-between gap-2 px-2.5 py-1.5 border border-transparent hover:border-[var(--border-grid)] hover:bg-[var(--bg-elevated)] font-mono text-xs no-underline min-h-[32px]"
+                    style="color: var(--ink-primary);"
+                  >
+                    <span class="truncate font-bold">{item.targetLabel}</span>
+                    <span class="truncate text-xs" style="color: var(--ink-spec);">{item.shortTitle}</span>
+                  </a>
+                ))
+              ) : (
+                <div class="px-2.5 py-2 text-xs" style="color: var(--ink-muted);">
+                  No alternate targets from {tool.sourceFormat.shortLabel}.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            id="wb-btn-pin"
+            class="btn-instrument px-2.5 py-1 text-xs inline-flex items-center gap-1"
+            aria-pressed="false"
+          >
+            ★ PIN
+          </button>
+
+          <div
+            id="wb-piped-banner"
+            hidden
+            class="inline-flex items-center gap-2 px-2.5 py-1 border font-mono text-xs min-h-[32px]"
+            style="border-color: var(--accent-emerald); background-color: var(--bg-well); color: var(--accent-emerald);"
+          >
+            <span id="wb-piped-text">⚡ PIPED</span>
+            <button
+              type="button"
+              id="wb-piped-dismiss"
+              class="btn-instrument px-2 py-0.5 text-xs"
+              aria-label="Dismiss piped payload notice"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+        {tool.reverseSlug && (
+          <a
+            href={`/${tool.reverseSlug}`}
+            class="btn-instrument px-3 py-1.5 no-underline inline-flex items-center gap-1"
+            title="Swap source and target formats"
+          >
+            <span>⇄ SWAP DIRECTION</span>
+          </a>
+        )}
+
+        <div class="relative wb-menu-wrap">
+          <button
+            type="button"
+            id="btn-wb-presets"
+            class="btn-instrument px-3 py-1.5 text-xs inline-flex items-center gap-1"
+            aria-expanded="false"
+            aria-controls="menu-wb-presets"
+            aria-haspopup="true"
+          >
+            <span>PRESETS</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div
+            id="menu-wb-presets"
+            hidden
+            role="region"
+            aria-label="Scenario Presets"
+            class="menu-popover fixed left-2 right-2 top-36 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-1 sm:w-80 z-40 industrial-surface shadow-2xl p-2 space-y-1.5"
+            style="border-color: var(--border-strong);"
+          >
+            <div class="px-2 py-1 text-xs font-bold border-b" style="border-color: var(--border-grid); color: var(--accent-amber);">
+              SCENARIO PAYLOAD PRESETS
+            </div>
+            {presets.map((preset) => (
+              <button
+                type="button"
+                data-preset-id={preset.id}
+                class="w-full text-left p-2.5 border font-mono text-xs hover:border-[var(--accent-amber)] hover:bg-[var(--bg-elevated)] min-h-[32px] space-y-1 cursor-pointer"
+                style="border-color: var(--border-grid); background-color: var(--bg-well);"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold" style="color: var(--ink-primary);">{preset.label}</span>
+                  <span class="px-1.5 py-0.5 border text-xs shrink-0" style="border-color: var(--border-grid); color: var(--accent-amber);">
+                    {preset.badge}
+                  </span>
+                </div>
+                <div class="text-xs" style="color: var(--ink-spec);">{preset.description}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <button type="button" id="wb-btn-sample" class="btn-instrument px-3 py-1.5 text-xs">
+          RESET SAMPLE
+        </button>
+        <button type="button" id="wb-btn-stress" class="btn-instrument px-3 py-1.5 text-xs">
+          100K-LINE BENCH
+        </button>
+        <button type="button" id="wb-btn-execute" class="btn-execute px-4 py-1.5 font-mono text-xs">
+          TRANSMUTE [⌘↵]
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dialect Calibration Strip -->
+  <div
+    class="industrial-surface mb-2 px-3 py-2 flex flex-wrap items-center justify-between gap-2.5 font-mono text-[11px]"
+    style="background-color: var(--bg-well);"
+    role="region"
+    aria-label="Dialect Calibration Strip"
+  >
+    <span class="font-bold tracking-wide" style="color: var(--accent-amber);">
+      DIALECT CALIBRATION
+    </span>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-1.5">
+        <label for="wb-dialect-table" class="text-[11px]" style="color: var(--ink-spec);">
+          TABLE / MODEL
+        </label>
+        <input
+          id="wb-dialect-table"
+          type="text"
+          value={defaultTableName}
+          spellcheck="false"
+          autocomplete="off"
+          class="px-2 py-1 border font-mono text-xs w-36 min-h-[32px]"
+          style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-primary);"
+        />
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <label for="wb-dialect-srid" class="text-[11px]" style="color: var(--ink-spec);">
+          SRID
+        </label>
+        <select
+          id="wb-dialect-srid"
+          class="px-2 py-1 border font-mono text-xs min-h-[32px]"
+          style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-primary);"
+        >
+          <option value="4326" selected={defaultSrid === 4326}>4326</option>
+          <option value="3857" selected={defaultSrid === 3857}>3857</option>
+          <option value="2263" selected={defaultSrid === 2263}>2263</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <label for="wb-dialect-delim" class="text-[11px]" style="color: var(--ink-spec);">
+          DELIM
+        </label>
+        <select
+          id="wb-dialect-delim"
+          class="px-2 py-1 border font-mono text-xs min-h-[32px]"
+          style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-primary);"
+        >
+          <option value="comma" selected={defaultDelimKey === 'comma'}>COMMA</option>
+          <option value="tab" selected={defaultDelimKey === 'tab'}>TAB</option>
+          <option value="pipe" selected={defaultDelimKey === 'pipe'}>PIPE</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <label for="wb-dialect-indent" class="text-[11px]" style="color: var(--ink-spec);">
+          INDENT
+        </label>
+        <select
+          id="wb-dialect-indent"
+          class="px-2 py-1 border font-mono text-xs min-h-[32px]"
+          style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-primary);"
+        >
+          <option value="2" selected={defaultIndent === 2}>2 SP</option>
+          <option value="4" selected={defaultIndent === 4}>4 SP</option>
+          <option value="0" selected={defaultIndent === 0}>MIN</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <label for="wb-dialect-strict-nulls" class="text-[11px]" style="color: var(--ink-spec);">
+          STRICT NULLS
+        </label>
+        <button
+          type="button"
+          role="switch"
+          id="wb-dialect-strict-nulls"
+          aria-checked={defaultStrictNulls ? 'true' : 'false'}
+          class="btn-instrument px-2.5 py-1 text-[11px] font-bold"
+          style={`color: ${defaultStrictNulls ? 'var(--accent-emerald)' : 'var(--ink-muted)'};`}
+        >
+          {defaultStrictNulls ? 'ON' : 'OFF'}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Split-Horizon Dual-Pane Workbench -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+    <!-- Left Source Buffer -->
+    <div class="industrial-surface flex flex-col">
+      <div
+        class="flex items-center justify-between px-3 py-2 border-b font-mono text-xs"
+        style="border-color: var(--border-grid); background-color: var(--bg-well);"
+      >
+        <div class="flex items-center gap-2">
+          <span class="signal-dot" style="background-color: var(--accent-amber);"></span>
+          <span class="font-bold" style="color: var(--ink-primary);">
+            INPUT // {tool.sourceFormat.shortLabel}
+          </span>
+          <span id="wb-input-stats" class="tabular-nums" style="color: var(--ink-muted);">
+            {initialInputLines.length} lines · {initialResult.inputBytes} B
+          </span>
+        </div>
+        <label
+          for="wb-file-input"
+          class="btn-instrument px-2.5 py-1 text-[11px] inline-flex items-center cursor-pointer"
+          title="Drop or upload source file (supports plain text and *.gz gzipped payloads)"
+        >
+          <span>DROP FILE / .GZ</span>
+          <input id="wb-file-input" type="file" class="sr-only" />
+        </label>
+      </div>
+
+      <div id="wb-drop-zone" class="relative flex-1 min-h-[360px] flex flex-col">
+        <label for="wb-source-textarea" class="sr-only">
+          Source {tool.sourceFormat.label} input buffer
+        </label>
+        <textarea
+          id="wb-source-textarea"
+          spellcheck="false"
+          class="w-full h-[360px] p-3 font-mono text-xs leading-5 border-0 resize-y focus:outline-none"
+          style="background-color: var(--bg-well); color: var(--ink-primary);"
+        >{tool.sampleInput}</textarea>
+
+        <!-- Virtualized 100k+ line source inspector (activates automatically for >2,500 lines) -->
+        <div
+          id="wb-source-virtual"
+          hidden
+          class="virtual-viewport h-[360px] w-full"
+          tabindex="0"
+          aria-label="Virtualized source buffer"
+        >
+          <div id="wb-source-spacer" class="relative w-full">
+            <div id="wb-source-slice" class="absolute left-0 right-0 top-0"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Target Buffer / AST Diff / Pro Bulk Queue / Compliance Audit / Payload Diagnostics -->
+    <div class="industrial-surface flex flex-col">
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-b font-mono text-xs"
+        style="border-color: var(--border-grid); background-color: var(--bg-well);"
+      >
+        <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Output view mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected="true"
+            aria-controls="panel-output"
+            id="tab-output"
+            class="btn-instrument px-2.5 py-1 text-xs font-bold"
+            style="border-color: var(--accent-amber); color: var(--ink-primary);"
+          >
+            OUTPUT ({tool.targetFormat.shortLabel})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-ast"
+            id="tab-ast"
+            class="btn-instrument px-2.5 py-1 text-xs"
+          >
+            AST & SCHEMA DIFF (<span id="wb-ast-count">{initialResult.fieldMappings.length}</span>)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-bulk"
+            id="tab-bulk"
+            class="btn-instrument px-2.5 py-1 text-xs"
+          >
+            BULK ZIP [PRO·500]
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-audit"
+            id="tab-audit"
+            class="btn-instrument px-2.5 py-1 text-xs"
+          >
+            COMPLIANCE AUDIT
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="panel-diag"
+            id="tab-diag"
+            class="btn-instrument px-2.5 py-1 text-xs"
+          >
+            PAYLOAD DIAGNOSTICS
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" id="wb-btn-copy" class="btn-instrument px-2.5 py-1 text-xs">
+            COPY
+          </button>
+          <button
+            type="button"
+            id="wb-btn-download"
+            class="btn-instrument px-2.5 py-1 text-xs"
+            title="Download transmuted file (Cmd/Ctrl+S)"
+          >
+            EXPORT .{tool.targetFormat.fileExt} [⌘S]
+          </button>
+
+          <div class="relative wb-menu-wrap">
+            <button
+              type="button"
+              id="btn-wb-pipe"
+              class="btn-instrument px-2.5 py-1 text-xs inline-flex items-center gap-1"
+              style="border-color: var(--accent-emerald); color: var(--accent-emerald);"
+              aria-expanded="false"
+              aria-controls="menu-wb-pipe"
+              aria-haspopup="true"
+            >
+              <span>PIPE OUTPUT TO</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div
+              id="menu-wb-pipe"
+              hidden
+              role="region"
+              aria-label="Downstream Pipeline Targets"
+              class="menu-popover fixed left-2 right-2 top-36 sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-1 sm:w-80 z-40 max-h-72 overflow-y-auto industrial-surface shadow-2xl p-2 space-y-1"
+              style="border-color: var(--border-strong);"
+            >
+              <div class="px-2 py-1 text-xs font-bold border-b" style="border-color: var(--border-grid); color: var(--accent-emerald);">
+                PIPE {tool.targetFormat.shortLabel} TO DOWNSTREAM ENGINE
+              </div>
+              {switchers.downstreamPipes.length > 0 ? (
+                switchers.downstreamPipes.map((pipe) => (
+                  <button
+                    type="button"
+                    data-pipe-slug={pipe.slug}
+                    class="w-full text-left flex items-center justify-between gap-2 px-2.5 py-1.5 border border-transparent hover:border-[var(--accent-emerald)] hover:bg-[var(--bg-elevated)] font-mono text-xs min-h-[32px] cursor-pointer"
+                    style="color: var(--ink-primary); background-color: var(--bg-well);"
+                  >
+                    <span class="truncate font-bold">{pipe.shortTitle}</span>
+                    <span class="text-xs shrink-0" style="color: var(--accent-emerald);">PIPE →</span>
+                  </button>
+                ))
+              ) : (
+                <a
+                  href="/matrix"
+                  class="block px-2.5 py-2 border font-mono text-xs no-underline min-h-[32px]"
+                  style="border-color: var(--border-grid); color: var(--ink-spec);"
+                >
+                  No direct downstream pipes for {tool.targetFormat.shortLabel} · Browse Directory →
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 1: Virtualized Output Buffer -->
+      <div id="panel-output" role="tabpanel" aria-labelledby="tab-output" class="flex-1 scanline-host">
+        <div
+          id="wb-output-virtual"
+          class="virtual-viewport h-[360px] w-full"
+          tabindex="0"
+          aria-label="Virtualized output buffer"
+        >
+          <div id="wb-output-spacer" class="relative w-full">
+            <div id="wb-output-slice" class="py-1">
+              {initialOutputLines.slice(0, 120).map((line, idx) => (
+                <div class="virtual-line">
+                  <span class="virtual-gutter">{idx + 1}</span>
+                  <span>{line}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 2: Live AST & Schema Diff -->
+      <div id="panel-ast" role="tabpanel" aria-labelledby="tab-ast" hidden class="h-[360px] overflow-y-auto p-3 industrial-well">
+        <div class="font-mono text-xs mb-2 flex items-center justify-between" style="color: var(--ink-muted);">
+          <span>SIGNATURE: <strong id="wb-ast-sig" style="color: var(--accent-emerald);">{initialResult.schemaSignature}</strong></span>
+          <span id="wb-ast-redactions">CLIENT SCRUBBER: READY</span>
+        </div>
+        <table class="w-full border-collapse font-mono text-xs text-left">
+          <thead>
+            <tr class="border-b" style="border-color: var(--border-grid); color: var(--ink-muted);">
+              <th class="py-1.5 pr-2">SOURCE PATH</th>
+              <th class="py-1.5 pr-2">IN TYPE</th>
+              <th class="py-1.5 pr-2">TARGET FIELD</th>
+              <th class="py-1.5 pr-2">OUT TYPE</th>
+              <th class="py-1.5">SAMPLE</th>
+            </tr>
+          </thead>
+          <tbody id="wb-ast-tbody" class="divide-y" style="border-color: var(--border-grid);">
+            {initialResult.fieldMappings.map((fm) => (
+              <tr>
+                <td class="py-1.5 pr-2" style="color: var(--ink-primary);">{fm.sourcePath}</td>
+                <td class="py-1.5 pr-2" style="color: var(--accent-amber);">{fm.sourceType}</td>
+                <td class="py-1.5 pr-2" style="color: var(--ink-spec);">{fm.targetField}</td>
+                <td class="py-1.5 pr-2" style="color: var(--accent-emerald);">{fm.targetType}</td>
+                <td class="py-1.5 truncate max-w-[140px]" style="color: var(--ink-muted);">{fm.samplePreview}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Panel 3: Pro 500-File Bulk ZIP Queue -->
+      <div id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" hidden class="h-[360px] p-4 industrial-well flex flex-col justify-between">
+        <div class="space-y-2">
+          <div class="font-mono text-xs font-bold" style="color: var(--accent-amber);">
+            BATCH STREAM PROCESSOR // UP TO 500 FILES -> LOCAL .ZIP
+          </div>
+          <p class="text-xs m-0" style="color: var(--ink-muted);">
+            Select up to 500 source files (`*.{tool.sourceFormat.fileExt}`). All parsing and ZIP packaging execute inside your local Web Worker with zero cloud upload when Pro Air-Gapped mode is unlocked.
+          </p>
+          <label for="wb-bulk-files" class="mt-3 block border border-dashed p-6 text-center cursor-pointer font-mono text-xs" style="border-color: var(--border-strong); color: var(--ink-primary);">
+            <span>SELECT UP TO 500 FILES TO BUILD .{tool.targetFormat.fileExt}.zip</span>
+            <input id="wb-bulk-files" type="file" multiple class="sr-only" />
+          </label>
+        </div>
+        <div id="wb-bulk-status" class="font-mono text-xs" style="color: var(--ink-spec);">
+          Status: Ready (requires Pro License key for multi-file ZIP packaging).
+        </div>
+      </div>
+
+      <!-- Panel 4: Live Compliance Audit & Client PII Scrubber Preview -->
+      <div id="panel-audit" role="tabpanel" aria-labelledby="tab-audit" hidden class="h-[360px] overflow-y-auto p-3 industrial-well flex flex-col gap-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b font-mono text-xs" style="border-color: var(--border-grid);">
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              id="wb-audit-policy"
+              class="px-2 py-0.5 border font-bold text-xs"
+              style={`border-color: var(--border-strong); color: ${
+                initialPolicyClass === 'AUTO-QUARANTINED'
+                  ? 'var(--accent-emerald)'
+                  : 'var(--accent-amber)'
+              };`}
+            >
+              {initialPolicyClass}
+            </span>
+            <span id="wb-audit-reason" class="text-xs" style="color: var(--ink-spec);">
+              {initialAuditDecision.reason}
+            </span>
+          </div>
+          <span class="text-xs tabular-nums" style="color: var(--ink-spec);">
+            REDACTIONS: <strong id="wb-audit-redactions" style="color: var(--accent-amber);">{initialAuditDecision.redactionCount}</strong>
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+          <span style="color: var(--ink-muted);">CATEGORIES:</span>
+          <div id="wb-audit-categories" class="flex flex-wrap items-center gap-1">
+            {initialAuditDecision.categoriesRedacted.length > 0 ? (
+              initialAuditDecision.categoriesRedacted.map((cat) => (
+                <span class="px-1.5 py-0.5 border" style="border-color: var(--accent-amber); color: var(--accent-amber);">
+                  {cat.toUpperCase()}
+                </span>
+              ))
+            ) : (
+              <span class="px-1.5 py-0.5 border" style="border-color: var(--border-grid); color: var(--ink-muted);">
+                NONE DETECTED
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div class="flex-1 flex flex-col gap-1 min-h-0">
+          <label for="wb-audit-preview" class="font-mono text-xs" style="color: var(--ink-muted);">
+            CLIENT PII SCRUBBER PREVIEW (READ-ONLY)
+          </label>
+          <textarea
+            id="wb-audit-preview"
+            readonly
+            spellcheck="false"
+            class="w-full flex-1 min-h-[200px] p-2.5 border font-mono text-xs leading-4 resize-none focus:outline-none"
+            style="background-color: var(--bg-chassis); border-color: var(--border-grid); color: var(--ink-primary);"
+          >{initialAuditPreview}</textarea>
+        </div>
+      </div>
+
+      <!-- Panel 5: Payload Diagnostics -->
+      <div id="panel-diag" role="tabpanel" aria-labelledby="tab-diag" hidden class="h-[360px] overflow-y-auto p-3 industrial-well flex flex-col gap-3 font-mono text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--border-grid);">
+          <button type="button" id="wb-btn-edge-scan" class="btn-execute px-3 py-1.5 text-xs">
+            RUN ENTROPY &amp; GRAMMAR SCAN
+          </button>
+          <span id="wb-diag-status" class="text-xs" style="color: var(--ink-spec);">
+            IDLE · ENTROPY &amp; GRAMMAR SCAN (MAX 32 KiB)
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="p-2.5 border space-y-1.5" style="border-color: var(--border-grid); background-color: var(--bg-chassis);">
+            <div class="flex items-center justify-between gap-2">
+              <span style="color: var(--ink-muted);">SHANNON ENTROPY</span>
+              <strong id="wb-diag-entropy" class="tabular-nums" style="color: var(--accent-amber);">-- / 8.00 b/B</strong>
+            </div>
+            <div class="meter-track">
+              <span id="wb-diag-entropy-bar" class="meter-fill" style="background-color: var(--accent-amber); --meter-scale: 0;"></span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-xs" style="color: var(--ink-spec);">
+              <span>THEO MIN: <strong id="wb-diag-theo-min" class="tabular-nums">-- B</strong></span>
+              <span>ASCII: <strong id="wb-diag-ascii" class="tabular-nums">--%</strong></span>
+            </div>
+          </div>
+
+          <div class="p-2.5 border space-y-1.5" style="border-color: var(--border-grid); background-color: var(--bg-chassis);">
+            <div class="flex items-center justify-between gap-2">
+              <span style="color: var(--ink-muted);">SERVER GZIP</span>
+              <strong id="wb-diag-gzip" class="tabular-nums" style="color: var(--accent-emerald);">--</strong>
+            </div>
+            <div class="meter-track">
+              <span id="wb-diag-gzip-bar" class="meter-fill" style="background-color: var(--accent-emerald); --meter-scale: 0;"></span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span style="color: var(--ink-muted);">DEFLATE-RAW</span>
+              <strong id="wb-diag-deflate" class="tabular-nums" style="color: var(--ink-primary);">--</strong>
+            </div>
+            <div class="meter-track">
+              <span id="wb-diag-deflate-bar" class="meter-fill" style="background-color: var(--ink-spec); --meter-scale: 0;"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-bold" style="color: var(--ink-spec);">GRAMMAR FINGERPRINTS</div>
+          <div id="wb-diag-grammars" class="space-y-1.5 text-xs" style="color: var(--ink-muted);">
+            Run scan to score 20+ structural &amp; wire grammars.
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-bold" style="color: var(--ink-spec);">DATA HYGIENE CHECKS</div>
+          <div id="wb-diag-anomalies" class="space-y-1 text-xs" style="color: var(--ink-muted);">
+            Run scan to audit encoding, whitespace, BOM, and redacted tokens.
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="font-bold" style="color: var(--ink-spec);">2-HOP PIPELINE CHAINS</div>
+          <div id="wb-diag-chains" class="space-y-1.5 text-xs" style="color: var(--ink-muted);">
+            Run scan for recommended multi-hop chains.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Telemetry Strip + 3-Track Byte-Density Meter -->
+  <div
+    class="industrial-surface mt-2 px-3 py-2 flex flex-col gap-2.5 font-mono text-xs tabular-nums"
+    style="background-color: var(--bg-well);"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="inline-flex items-center gap-1.5" style="color: var(--accent-emerald);">
+          <span class="signal-dot" style="background-color: var(--accent-emerald);"></span>
+          <strong id="wb-compute-state">COMPUTE: LOCAL WORKER</strong>
+        </span>
+        <span style="color: var(--ink-spec);">
+          PARSE TIME: <strong id="wb-parse-ms" style="color: var(--ink-primary);">{initialResult.parseTimeMs.toFixed(2)} ms</strong>
+        </span>
+        <span style="color: var(--ink-spec);">
+          DELTA: <strong id="wb-delta-pct" style="color: var(--accent-amber);">{initialResult.byteDeltaPct > 0 ? `+${initialResult.byteDeltaPct}` : initialResult.byteDeltaPct}%</strong>
+        </span>
+        <span style="color: var(--ink-spec);">
+          ROWS: <strong id="wb-row-count" style="color: var(--ink-primary);">{initialResult.rowCount}</strong>
+        </span>
+        <span style="color: var(--ink-muted);">
+          SHA-256: <code id="wb-sha256" style="color: var(--ink-primary);">{initialSha256.slice(0, 16)}…</code>
+        </span>
+      </div>
+
+      <button
+        type="button"
+        id="wb-privacy-toggle"
+        class="btn-instrument px-2.5 py-1 text-xs"
+        style="border-color: var(--border-strong); color: var(--accent-amber);"
+      >
+        {privacyStripDefault}
+      </button>
+    </div>
+
+    <!-- 3-Track Horizontal Byte-Density Meter Strip -->
+    <div class="pt-2 border-t grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs" style="border-color: var(--border-grid);">
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span style="color: var(--ink-spec);">SOURCE BUFFER</span>
+          <span id="wb-meter-src-val" class="font-bold" style="color: var(--ink-primary);">{initialResult.inputBytes} B</span>
+        </div>
+        <div class="meter-track">
+          <span id="wb-meter-src-bar" class="meter-fill" style={`background-color: var(--ink-spec); --meter-scale: ${initSrcScale};`}></span>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span style="color: var(--ink-spec);">TARGET OUTPUT</span>
+          <span id="wb-meter-tgt-val" class="font-bold" style="color: var(--accent-amber);">{initialResult.outputBytes} B</span>
+        </div>
+        <div class="meter-track">
+          <span id="wb-meter-tgt-bar" class="meter-fill" style={`background-color: var(--accent-amber); --meter-scale: ${initTgtScale};`}></span>
+        </div>
+      </div>
+
+      <div class="space-y-1">
+        <div class="flex items-center justify-between gap-2">
+          <span style="color: var(--ink-spec);">GZIP WIRE EST.</span>
+          <span id="wb-meter-gzip-val" class="font-bold" style="color: var(--accent-emerald);">~{initialResult.gzipEstimateBytes} B</span>
+        </div>
+        <div class="meter-track">
+          <span id="wb-meter-gzip-bar" class="meter-fill" style={`background-color: var(--accent-emerald); --meter-scale: ${initGzipScale};`}></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLS-Zero Reserved Telemetry Sponsor / Upgrade Bay (88px fixed height) -->
+  <aside
+    aria-label="Infrastructure Sponsor Telemetry"
+    class="telemetry-ad-bay industrial-surface mt-2 px-4 flex items-center justify-between gap-4"
+  >
+    <div class="font-mono text-xs space-y-0.5 min-w-0">
+      <div class="flex items-center gap-2">
+        <span class="px-1.5 py-0.5 text-[10px] border" style="border-color: var(--border-grid); color: var(--ink-muted);">
+          SPONSOR SLOT · CLS 0.00
+        </span>
+        <span class="font-bold truncate" style="color: var(--ink-primary);">
+          Proteus Air-Gapped Pro ($9/mo) — Zero Cloud Sync + 500-File Local Batch ZIP
+        </span>
+      </div>
+      <div class="text-[11px] truncate" style="color: var(--ink-muted);">
+        Lock strict client-only execution across regulated healthcare, fintech wire, and proprietary schema payloads.
+      </div>
+    </div>
+    <button
+      type="button"
+      id="wb-ad-unlock-btn"
+      class="btn-instrument px-3 py-1.5 font-mono text-xs shrink-0"
+      style="border-color: var(--accent-amber); color: var(--accent-amber);"
+    >
+      ACTIVATE KEY
+    </button>
+  </aside>
+</section>
+
+<script>
+  import '../scripts/workbench-client';
+</script>
